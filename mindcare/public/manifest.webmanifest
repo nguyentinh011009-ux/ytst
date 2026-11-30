@@ -1,0 +1,11 @@
+{
+  "name": "YTS MindCare - Tâm lý học đường",
+  "short_name": "MindCare",
+  "description": "Chuyên trang hỗ trợ sức khỏe tinh thần dành cho học sinh THPT Võ Thị Sáu.",
+  "start_url": "/mindcare/",
+  "scope": "/mindcare/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0284c7",
+  "lang": "vi"
+}

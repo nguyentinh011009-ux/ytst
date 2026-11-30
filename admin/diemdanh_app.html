@@ -1,0 +1,2229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Điểm Danh</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/uq7hr3wp/image/upload/v1787045296/rfhuztp3qiohlvwr4bhf.png">
+    <link rel="icon" href="https://res.cloudinary.com/uq7hr3wp/image/upload/v1787045296/rfhuztp3qiohlvwr4bhf.png" sizes="32x32" type="image/png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary: #0284c7;
+            --primary-dark: #0369a1;
+            --primary-light: #e0f2fe;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg-body: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border-col: #e2e8f0;
+            --radius-md: 14px;
+            --radius-lg: 20px;
+            --shadow-sm: 0 2px 8px rgba(0,0,0,0.04);
+            --shadow-md: 0 8px 24px -6px rgba(15, 23, 42, 0.08);
+            --font-main: 'Plus Jakarta Sans', -apple-system, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-main);
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding-bottom: env(safe-area-inset-bottom, 20px);
+            user-select: none;
+            touch-action: pan-x pan-y;
+            -webkit-text-size-adjust: 100%;
+            overscroll-behavior-y: none;
+        }
+
+        /* --- AUTH SCREEN & PIN LOCK --- */
+        .auth-overlay {
+            position: fixed;
+            inset: 0;
+            background: #ffffff;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .auth-box {
+            width: 100%;
+            max-width: 360px;
+            text-align: center;
+        }
+
+        .auth-logo {
+            width: 72px;
+            height: 72px;
+            border-radius: 20px;
+            box-shadow: var(--shadow-md);
+            margin-bottom: 20px;
+        }
+
+        .auth-title {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-bottom: 6px;
+            letter-spacing: -0.5px;
+        }
+
+        .auth-desc {
+            font-size: 0.88rem;
+            color: var(--text-muted);
+            margin-bottom: 28px;
+            line-height: 1.4;
+        }
+
+        .pin-dots {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            margin-bottom: 36px;
+        }
+
+        .pin-dots span {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid #cbd5e1;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .pin-dots span.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            transform: scale(1.15);
+        }
+
+        .numpad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            max-width: 300px;
+            margin: 0 auto;
+        }
+
+        .num-key {
+            background: #f1f5f9;
+            border: none;
+            height: 64px;
+            border-radius: 22px;
+            font-size: 1.45rem;
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.15s;
+        }
+
+        .num-key:active {
+            background: #e2e8f0;
+            transform: scale(0.92);
+        }
+
+        .num-key.ghost {
+            background: transparent;
+            font-size: 1.25rem;
+            color: var(--primary);
+        }
+
+        .btn-google {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            width: 100%;
+            padding: 15px;
+            background: #ffffff;
+            border: 1.5px solid var(--border-col);
+            border-radius: var(--radius-md);
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-main);
+            box-shadow: var(--shadow-sm);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-google:disabled {
+            opacity: 0.75;
+            cursor: not-allowed;
+            background: #f8fafc;
+        }
+
+        /* --- APP HEADER --- */
+        .app-header {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-col);
+            padding: 12px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .user-chip {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            object-fit: cover;
+            background: var(--primary-light);
+            border: 1px solid var(--border-col);
+        }
+
+        .user-details h4 {
+            font-size: 0.9rem;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        .user-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 6px;
+            display: inline-block;
+            margin-top: 2px;
+        }
+
+        .badge-admin { background: #fee2e2; color: #b91c1c; }
+        .badge-quansinh { background: #f3e8ff; color: #7e22ce; }
+        .badge-gvcn { background: #fef3c7; color: #b45309; }
+
+        .btn-icon-header {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            border: 1px solid var(--border-col);
+            background: #fff;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+        /* --- MAIN CONTENT & NAVIGATION TABS --- */
+        .app-container {
+            max-width: 500px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+
+        .nav-segments {
+            display: flex;
+            background: #e2e8f0;
+            padding: 4px;
+            border-radius: 14px;
+            margin-bottom: 16px;
+        }
+
+        .nav-segment-btn {
+            flex: 1;
+            padding: 10px 0;
+            text-align: center;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            border: none;
+            background: transparent;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .nav-segment-btn.active {
+            background: #ffffff;
+            color: var(--primary);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+        }
+
+        /* --- CARDS & FORM ELEMENTS --- */
+        .app-card {
+            background: var(--card-bg);
+            border-radius: var(--radius-lg);
+            padding: 16px;
+            border: 1px solid var(--border-col);
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 16px;
+        }
+
+        .date-stepper {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #ffffff;
+            padding: 6px;
+            border-radius: var(--radius-md);
+            margin-bottom: 14px;
+            border: 1px solid var(--border-col);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .date-stepper button {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            border: none;
+            background: #ffffff;
+            color: var(--text-main);
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .date-display {
+            font-size: 0.92rem;
+            font-weight: 800;
+            color: var(--primary-dark);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .filter-search-container {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .class-filter-select {
+            flex: 0 0 120px;
+            font-weight: 700;
+        }
+
+        .search-box-wrapper {
+            flex: 1;
+            position: relative;
+            display: flex;
+        }
+
+        .search-box-wrapper input {
+            width: 100%;
+            padding-right: 32px;
+        }
+
+        .btn-clear-search {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            cursor: pointer;
+            padding: 4px;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: var(--radius-md);
+            border: 1.5px solid var(--border-col);
+            background: #f8fafc;
+            font-size: 0.92rem;
+            font-weight: 600;
+            color: var(--text-main);
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .form-control:focus {
+            border-color: var(--primary);
+            background: #ffffff;
+        }
+
+        /* --- TOOLBAR SELECT ALL --- */
+        .list-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 2px 8px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .btn-link-action {
+            background: none;
+            border: none;
+            color: var(--primary);
+            font-weight: 700;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+
+        /* --- STUDENT LIST ITEMS --- */
+        .student-grid-scroll {
+            max-height: 380px;
+            overflow-y: auto;
+            border: 1.5px solid var(--border-col);
+            border-radius: var(--radius-md);
+            padding: 8px;
+            background: #f8fafc;
+        }
+
+        .student-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            background: #ffffff;
+            border-radius: 10px;
+            margin-bottom: 6px;
+            border: 1px solid var(--border-col);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .student-item:active { transform: scale(0.98); }
+        .student-item.selected {
+            border-color: var(--primary);
+            background: #f0f9ff;
+        }
+
+        .student-item .info {
+            flex: 1;
+        }
+
+        .student-item .s-name {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: var(--text-main);
+        }
+
+        .student-item .s-id {
+            font-family: monospace;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            background: #f1f5f9;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-right: 6px;
+        }
+
+        .student-item .s-class-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--primary-dark);
+            background: var(--primary-light);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .student-item .check-icon {
+            font-size: 1.25rem;
+            color: #cbd5e1;
+            margin-left: 8px;
+        }
+
+        .student-item.selected .check-icon {
+            color: var(--primary);
+        }
+
+        /* --- BOTTOM ACTION BAR --- */
+        .action-bottom-bar {
+            position: fixed;
+            bottom: env(safe-area-inset-bottom, 16px);
+            left: 50%;
+            transform: translateX(-50%) translateY(140%);
+            width: calc(100% - 24px);
+            max-width: 476px;
+            background: #ffffff;
+            border-radius: var(--radius-lg);
+            box-shadow: 0 -4px 24px rgba(0,0,0,0.15);
+            padding: 16px;
+            z-index: 1000;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid var(--border-col);
+        }
+
+        .action-bottom-bar.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .action-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .action-title {
+            font-size: 0.92rem;
+            font-weight: 800;
+            color: var(--primary-dark);
+        }
+
+        .reason-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .reason-chip {
+            padding: 10px 4px;
+            border-radius: var(--radius-md);
+            border: 1.5px solid var(--border-col);
+            background: #f8fafc;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .reason-chip .txt {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .reason-chip.active-p {
+            border-color: #38bdf8;
+            background: #f0f9ff;
+        }
+        .reason-chip.active-p .txt { color: #0284c7; }
+
+        .reason-chip.active-kp {
+            border-color: #f87171;
+            background: #fef2f2;
+        }
+        .reason-chip.active-kp .txt { color: #dc2626; }
+
+        .reason-chip.active-b {
+            border-color: #fbbf24;
+            background: #fffbeb;
+        }
+        .reason-chip.active-b .txt { color: #d97706; }
+
+        .sick-notice-box {
+            background: #fffbeb;
+            border: 1.5px dashed #f59e0b;
+            border-radius: var(--radius-md);
+            padding: 10px;
+            margin-top: 10px;
+            display: none;
+            animation: fadeIn 0.2s ease;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 14px;
+            background: var(--primary);
+            color: #ffffff;
+            border: none;
+            border-radius: var(--radius-md);
+            font-size: 0.95rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+            transition: transform 0.1s;
+            margin-top: 10px;
+        }
+
+        .btn-submit:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* --- ABSENT LIST VIEW --- */
+        .absent-card {
+            background: #ffffff;
+            border: 1px solid var(--border-col);
+            border-radius: var(--radius-md);
+            padding: 14px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .absent-info h5 {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 2px;
+        }
+
+        .absent-info span {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .badge-reason {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 6px;
+            margin-left: 6px;
+        }
+
+        .badge-p { background: #e0f2fe; color: #0369a1; }
+        .badge-kp { background: #fee2e2; color: #b91c1c; }
+        .badge-b { background: #fef3c7; color: #b45309; }
+
+        .btn-delete-record {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            border: none;
+            background: #fee2e2;
+            color: var(--danger);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: opacity 0.15s;
+        }
+
+        .btn-delete-record:active { opacity: 0.7; }
+
+        .empty-state {
+            text-align: center;
+            padding: 36px 16px;
+            color: var(--text-muted);
+        }
+
+        .empty-state i {
+            font-size: 2.2rem;
+            color: #cbd5e1;
+            margin-bottom: 10px;
+        }
+
+        /* --- SPLASH SCREEN --- */
+        #splash-screen {
+            position: fixed;
+            inset: 0;
+            background: #ffffff;
+            z-index: 99999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.4s ease, visibility 0.4s;
+        }
+
+        .splash-logo {
+            width: 84px;
+            height: 84px;
+            border-radius: 24px;
+            box-shadow: 0 12px 30px rgba(2, 132, 199, 0.25);
+            animation: splashPulse 1.2s ease-in-out infinite alternate;
+        }
+
+        .splash-title {
+            font-size: 1.2rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-top: 18px;
+        }
+
+        .splash-sub {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+            font-weight: 600;
+        }
+
+        .splash-bar {
+            width: 110px;
+            height: 3.5px;
+            background: #e2e8f0;
+            border-radius: 99px;
+            overflow: hidden;
+            margin-top: 24px;
+            position: relative;
+        }
+
+        .splash-bar::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 45%;
+            background: var(--primary);
+            border-radius: 99px;
+            animation: splashProgress 1.1s infinite ease-in-out;
+        }
+
+        @keyframes splashPulse {
+            0% { transform: scale(0.94); opacity: 0.85; }
+            100% { transform: scale(1.04); opacity: 1; }
+        }
+
+        @keyframes splashProgress {
+            0% { left: -45%; }
+            100% { left: 100%; }
+        }
+
+        .splash-fade-out {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* --- GIAO DIỆN TÀI KHOẢN PROFILE --- */
+        .profile-card {
+            text-align: center;
+            padding: 24px 16px;
+        }
+
+        .profile-avatar-lg {
+            width: 86px;
+            height: 86px;
+            border-radius: 26px;
+            object-fit: cover;
+            border: 3px solid var(--primary-light);
+            box-shadow: 0 4px 14px rgba(2, 132, 199, 0.2);
+            margin-bottom: 12px;
+        }
+
+        .profile-name {
+            font-size: 1.2rem;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-bottom: 4px;
+        }
+
+        .profile-info-list {
+            margin-top: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            text-align: left;
+        }
+
+        .profile-info-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 14px;
+            background: #f8fafc;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-col);
+            font-size: 0.88rem;
+        }
+
+        .profile-info-label {
+            color: var(--text-muted);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .profile-info-val {
+            font-weight: 700;
+            color: var(--text-main);
+            text-align: right;
+            max-width: 60%;
+            word-break: break-word;
+        }
+
+        .profile-footer-box {
+            text-align: center;
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px dashed var(--border-col);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            line-height: 1.6;
+        }
+
+        .profile-footer-box a {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 700;
+        }
+
+        .btn-profile-back {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: none;
+            border: none;
+            color: var(--primary);
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            margin-bottom: 12px;
+            padding: 4px 0;
+        }
+        /* --- CÔNG TẮC BẬT/TẮT (TOGGLE SWITCH) --- */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 46px;
+            height: 26px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; inset: 0;
+            background-color: #cbd5e1;
+            transition: .3s;
+            border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute; content: "";
+            height: 20px; width: 20px; left: 3px; bottom: 3px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+        }
+        input:checked + .slider { background-color: var(--primary); }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* --- MODAL ĐỔI MÃ PIN --- */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            animation: fadeIn 0.2s ease;
+        }
+        .modal-box {
+            background: #ffffff;
+            width: 100%;
+            max-width: 360px;
+            border-radius: var(--radius-lg);
+            padding: 24px 20px;
+            text-align: center;
+            box-shadow: var(--shadow-md);
+            position: relative;
+        }
+        .btn-modal-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            background: #f1f5f9;
+            border: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body>
+    <!-- 0. SPLASH SCREEN KHỞI ĐỘNG -->
+    <div id="splash-screen">
+        <img src="https://res.cloudinary.com/uq7hr3wp/image/upload/v1787045296/rfhuztp3qiohlvwr4bhf.png" class="splash-logo" alt="Logo">
+        <div class="splash-title">ĐIỂM DANH HỌC SINH</div>
+        <div class="splash-sub">Y Tế Số - THPT Võ Thị Sáu</div>
+        <div class="splash-bar"></div>
+    </div>
+
+    <!-- 1. MÀN HÌNH BẢO MẬT & PIN LOCK -->
+    <div id="auth-screen" class="auth-overlay">
+        <!-- Bước A: Đăng nhập Google -->
+        <div id="step-google" class="auth-box">
+            <img src="https://res.cloudinary.com/uq7hr3wp/image/upload/v1787045296/rfhuztp3qiohlvwr4bhf.png" class="auth-logo" alt="Logo">
+            <h2 class="auth-title">ĐIỂM DANH HỌC SINH</h2>
+            <p class="auth-desc">Dành cho Giáo viên chủ nhiệm, Quản sinh và Ban Quản Trị</p>
+            <button id="btn-google-login" onclick="handleGoogleAuth()" class="btn-google">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" width="20" alt="G">
+                Đăng nhập tài khoản Google
+            </button>
+        </div>
+
+        <!-- Bước B: Thiết lập mã PIN 6 số -->
+        <div id="step-set-pin" class="auth-box" style="display: none;">
+            <h2 class="auth-title" id="pin-title">TẠO MÃ PIN TRUY CẬP</h2>
+            <p class="auth-desc" id="pin-desc">Nhập 6 số để đăng nhập nhanh mỗi ngày</p>
+            <div class="pin-dots" id="setup-pin-dots">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="numpad" id="setup-numpad"></div>
+        </div>
+
+        <!-- Bước C: Mở khóa mã PIN -->
+        <div id="step-unlock" class="auth-box" style="display: none;">
+            <img src="https://res.cloudinary.com/uq7hr3wp/image/upload/v1787045296/rfhuztp3qiohlvwr4bhf.png" class="auth-logo" alt="Logo">
+            <h2 class="auth-title">MỞ KHÓA ỨNG DỤNG</h2>
+            <p class="auth-desc">Nhập mã PIN hoặc dùng Vân tay/FaceID</p>
+            <div class="pin-dots" id="unlock-pin-dots">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="numpad" id="unlock-numpad"></div>
+        </div>
+    </div>
+
+    <!-- 2. GIAO DIỆN CHÍNH CỦA APP ĐIỂM DANH -->
+    <div id="app-main" style="display: none;">
+        <header class="app-header">
+            <div class="user-chip" onclick="openProfile()" style="cursor: pointer;" title="Bấm để xem thông tin tài khoản">
+                <img id="user-avatar" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" class="user-avatar" alt="Avatar">
+                <div class="user-details">
+                    <h4 id="user-name">Đang tải... <i class="fas fa-chevron-right" style="font-size: 0.7rem; color: var(--text-muted); margin-left: 2px;"></i></h4>
+                    <span id="user-role-badge" class="user-badge badge-gvcn">GVCN</span>
+                </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <button id="btn-sync-data" onclick="handleRefreshData()" class="btn-icon-header" title="Cập nhật dữ liệu">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+                <button onclick="handleLogout()" class="btn-icon-header" title="Đăng xuất">
+                    <i class="fas fa-sign-out-alt"></i>
+                </button>
+            </div>
+        </header>
+
+        <main class="app-container">
+            <!-- BỘ CHỌN NGÀY CHUNG CHO TOÀN BỘ APP -->
+            <div class="date-stepper">
+                <button type="button" onclick="adjustDate(-1)" title="Ngày trước"><i class="fas fa-chevron-left"></i></button>
+                <div class="date-display" onclick="openDatePicker()">
+                    <i class="far fa-calendar-alt"></i>
+                    <span id="date-text-display">Hôm nay</span>
+                    <input type="date" id="att-date-input" style="opacity:0; width:1px; height:1px; position:absolute; pointer-events:none;" onchange="onDateChanged()">
+                </div>
+                <button type="button" id="btn-next-date" onclick="adjustDate(1)" title="Ngày sau"><i class="fas fa-chevron-right"></i></button>
+            </div>
+
+            <!-- THANH ĐIỀU HƯỚNG TAB -->
+            <div class="nav-segments">
+                <button class="nav-segment-btn active" onclick="switchTab('pane-attendance', this)">
+                    <i class="fas fa-edit"></i> Điểm danh
+                </button>
+                <button class="nav-segment-btn" onclick="switchTab('pane-history', this)">
+                    <i class="fas fa-clipboard-list"></i> Danh sách vắng (<span id="absent-today-count">0</span>)
+                </button>
+            </div>
+
+            <!-- TAB 1: FORM ĐIỂM DANH -->
+            <section id="pane-attendance">
+                <div class="app-card" style="margin-bottom: 110px;">
+
+                    <!-- BỘ LỌC LỚP & TÌM KIẾM -->
+                    <div class="filter-search-container">
+                        <select id="class-filter" class="form-control class-filter-select" onchange="onClassFilterChanged()">
+                            <option>Đang nạp lớp...</option>
+                        </select>
+                        <div class="search-box-wrapper">
+                            <input type="text" id="search-student-input" class="form-control" placeholder="🔍 Tên hoặc mã HS..." oninput="handleSearchInput()">
+                            <button type="button" class="btn-clear-search" onclick="clearSearch()"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- THANH CÔNG CỤ CHỌN NHANH -->
+                    <div class="list-toolbar">
+                        <span id="student-count-display">Danh sách học sinh</span>
+                        <div>
+                            <button type="button" class="btn-link-action" onclick="selectAllVisible()">Chọn tất cả</button>
+                            <span style="color:#cbd5e1; margin:0 4px;">|</span>
+                            <button type="button" class="btn-link-action" onclick="clearSelection()">Bỏ chọn</button>
+                        </div>
+                    </div>
+
+                    <!-- DANH SÁCH HỌC SINH -->
+                    <div class="student-grid-scroll" id="student-list-container">
+                        <div class="empty-state">
+                            <i class="fas fa-search"></i>
+                            <p>Đang tải dữ liệu...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- THANH HÀNH ĐỘNG GHI NHẬN (BOTTOM BAR) -->
+                <div id="action-bottom-bar" class="action-bottom-bar">
+                    <div class="action-header">
+                        <span class="action-title" id="action-selected-count">✓ Đã chọn 0 học sinh</span>
+                        <button class="btn-link-action" onclick="clearSelection()"><i class="fas fa-times"></i> Hủy</button>
+                    </div>
+
+                    <!-- LÝ DO VẮNG -->
+                    <div class="reason-grid">
+                        <div class="reason-chip active-p" onclick="selectReason('P', this)">
+                            <span class="txt">📄 Có phép</span>
+                        </div>
+                        <div class="reason-chip" onclick="selectReason('KP', this)">
+                            <span class="txt">⚠️ Không phép</span>
+                        </div>
+                        <div class="reason-chip" onclick="selectReason('B', this)">
+                            <span class="txt">🩺 Báo bệnh</span>
+                        </div>
+                    </div>
+
+                    <!-- TRIỆU CHỨNG BÁO BỆNH -->
+                    <div id="sick-box" class="sick-notice-box">
+                        <input type="text" id="symptom-input" class="form-control" style="background:#fff; padding: 10px;" placeholder="Nhập triệu chứng báo bệnh...">
+                    </div>
+
+                    <button type="button" onclick="submitAttendanceBatch()" id="btn-save" class="btn-submit">
+                        ✓ Ghi nhận vắng (0)
+                    </button>
+                </div>
+            </section>
+
+            <!-- TAB 2: DANH SÁCH ĐÃ VẮNG TRONG NGÀY -->
+            <section id="pane-history" style="display: none;">
+                <div id="absent-list-container">
+                    <div class="empty-state">
+                        <i class="fas fa-spinner fa-spin"></i>
+                        <p>Đang tải dữ liệu...</p>
+                    </div>
+                </div>
+            </section>
+            <!-- TAB 3: THÔNG TIN TÀI KHOẢN (PROFILE) -->
+            <section id="pane-profile" style="display: none;">
+                <button type="button" class="btn-profile-back" onclick="closeProfile()">
+                    <i class="fas fa-arrow-left"></i> Quay lại Điểm danh
+                </button>
+
+                <div class="app-card profile-card">
+                    <img id="prof-avatar" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" class="profile-avatar-lg" alt="Avatar">
+                    <h3 id="prof-name" class="profile-name">Họ và Tên</h3>
+                    <span id="prof-role-badge" class="user-badge badge-gvcn">GVCN</span>
+
+                    <div class="profile-info-list">
+                        <div class="profile-info-item">
+                            <span class="profile-info-label"><i class="far fa-envelope"></i> Email</span>
+                            <span id="prof-email" class="profile-info-val">---</span>
+                        </div>
+
+                        <div class="profile-info-item">
+                            <span class="profile-info-label"><i class="fas fa-phone-alt"></i> Số điện thoại</span>
+                            <span id="prof-phone" class="profile-info-val">---</span>
+                        </div>
+
+                        <div class="profile-info-item">
+                            <span class="profile-info-label"><i class="fas fa-user-tag"></i> Loại tài khoản</span>
+                            <span id="prof-role-text" class="profile-info-val">---</span>
+                        </div>
+
+                        <div class="profile-info-item">
+                            <span class="profile-info-label"><i class="fas fa-tasks"></i> Quyền điểm danh</span>
+                            <span id="prof-classes" class="profile-info-val">---</span>
+                        </div>
+
+                        <div class="profile-info-item">
+                            <span class="profile-info-label"><i class="far fa-calendar-check"></i> Hạn chứng chỉ</span>
+                            <span id="prof-expiry" class="profile-info-val">---</span>
+                        </div>
+
+                        <div class="profile-info-item">
+                            <span class="profile-info-label"><i class="fas fa-fingerprint" style="color: var(--primary);"></i> Mở khóa Vân tay / FaceID</span>
+                            <label class="switch">
+                                <input type="checkbox" id="profile-bio-toggle" onchange="handleToggleBiometrics(this)">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+ 
+                        <div class="profile-info-item" onclick="openChangePinModal()" style="cursor: pointer;">
+                            <span class="profile-info-label"><i class="fas fa-key" style="color: var(--warning);"></i> Đổi mã PIN 6 số</span>
+                            <span class="profile-info-val" style="color: var(--primary);">Thay đổi <i class="fas fa-chevron-right" style="font-size: 0.75rem;"></i></span>
+                        </div>
+                    </div>
+
+                    <button type="button" onclick="handleLogout()" class="btn-submit" style="background:#fee2e2; color:#b91c1c; box-shadow:none; margin-top:20px;">
+                        <i class="fas fa-sign-out-alt"></i> Đăng xuất tài khoản
+                    </button>
+
+                    <div class="profile-footer-box">
+                        <div>Hỗ trợ: <a href="mailto:nguyentinh011009@gmail.com">nguyentinh011009@gmail.com</a></div>
+                        <div style="font-weight: 700; margin-top: 4px; color: var(--text-main);">Copyright by Nguyễn Tính</div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+    <!-- 3. MODAL ĐỔI MÃ PIN (Đưa lên trước Script) -->
+    <div id="modal-change-pin" class="modal-overlay" style="display: none;">
+        <div class="modal-box">
+            <button type="button" class="btn-modal-close" onclick="closeChangePinModal()"><i class="fas fa-times"></i></button>
+            <h3 class="auth-title" id="change-pin-title" style="margin-top: 8px;">NHẬP PIN CŨ</h3>
+            <p class="auth-desc" id="change-pin-desc" style="margin-bottom: 20px;">Nhập mã PIN 6 số hiện tại của bạn</p>
+            
+            <div class="pin-dots" id="change-pin-dots" style="margin-bottom: 24px;">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            
+            <div class="numpad" id="change-pin-numpad"></div>
+        </div>
+    </div>
+
+    <!-- FIREBASE & CORE LIBS -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="../assets/config.js"></script>
+    <script src="../assets/js/crypto.js"></script>
+    <script src="../assets/auth-check.js"></script>
+
+    <script>
+        const ddApp = firebase.apps.length > 0 
+            ? firebase.app() 
+            : firebase.initializeApp(firebaseConfig);
+        const ddAuth = firebase.auth();
+        const ddDb = firebase.firestore();
+
+        let currentUser = null;
+        let currentUserRole = 'none'; // 'admin' | 'quansinh' | 'gvcn'
+        let allowedClasses = [];      
+        let selectedReason = 'P';     
+
+        // PIN States
+        let pinInput = [];
+        let pinConfirmInput = [];
+        let isConfirmingPIN = false;
+        let unlockPinInput = [];
+
+        // App States
+        let allStudentsCache = [];
+        let selectedStudentIds = new Set();
+        let currentDisplayedStudents = [];
+        let searchDebounceTimeout = null;
+        let lastSelectedClass = localStorage.getItem('vts_last_class') || null;
+        let lastInactiveTime = 0;
+
+        // 1. KHỞI CHẠY HỆ THỐNG
+        window.addEventListener('DOMContentLoaded', () => {
+            initNumpads();
+            initDate();
+            setTimeout(() => {
+                checkAppSession();
+            }, 800);
+        });
+
+        function hideSplashScreen() {
+            const splash = document.getElementById('splash-screen');
+            if (splash) {
+                splash.classList.add('splash-fade-out');
+                setTimeout(() => splash.remove(), 400); 
+            }
+        }
+
+        // 2. TẢI DỮ LIỆU VÀ TỐI ƯU BỘ NHỚ
+        async function fetchAndCacheStudents(forceRefresh = false) {
+            const CACHE_KEY = 'vts_cached_students_v3';
+            const localData = localStorage.getItem(CACHE_KEY);
+        
+            if (!forceRefresh && localData) {
+                try {
+                    if (localData.includes("U2FsdGVkX1")) {
+                        localStorage.removeItem(CACHE_KEY);
+                    } else {
+                        allStudentsCache = JSON.parse(localData);
+                        return;
+                    }
+                } catch (e) {
+                    localStorage.removeItem(CACHE_KEY);
+                }
+            }
+        
+            try {
+                if (typeof ensureCryptoKeyReady === "function") {
+                    await ensureCryptoKeyReady();
+                }
+        
+                const snap = await ddDb.collection('yt_students').get();
+                allStudentsCache = [];
+                snap.forEach(doc => {
+                    const d = doc.data(); 
+                    allStudentsCache.push({
+                        id: doc.id,
+                        name: d.name || '',
+                        class: (d.class || '').trim().toUpperCase(),
+                        dob: d.dob || '',
+                        phone: d.phone || ''
+                    });
+                });
+        
+                allStudentsCache.sort(compareVietnameseNames);
+                
+                const sample = allStudentsCache[0]?.name || '';
+                if (!sample.startsWith("U2FsdGVkX1")) {
+                    localStorage.setItem(CACHE_KEY, JSON.stringify(allStudentsCache));
+                }
+            } catch(e) {
+                console.error("Lỗi nạp học sinh:", e);
+            }
+        }
+
+        function removeVietnameseTones(str) {
+            return str.normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+                .toLowerCase().trim();
+        }
+
+        function compareVietnameseNames(a, b) {
+            const getLastNameWord = (fullName) => {
+                const parts = fullName.trim().split(/\s+/);
+                return parts[parts.length - 1] || '';
+            };
+            const nameA = getLastNameWord(a.name);
+            const nameB = getLastNameWord(b.name);
+            const cmp = nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
+            return cmp !== 0 ? cmp : a.name.localeCompare(b.name, 'vi');
+        }
+
+        // 3. KHỞI TẠO BÀN PHÍM PIN
+        function initNumpads() {
+            const makePad = (containerId, onKey) => {
+                const c = document.getElementById(containerId);
+                if (!c) return;
+                c.innerHTML = '';
+                for (let i = 1; i <= 9; i++) {
+                    const btn = document.createElement('button');
+                    btn.className = 'num-key';
+                    btn.innerText = i;
+                    btn.onclick = () => onKey(i);
+                    c.appendChild(btn);
+                }
+                const bioBtn = document.createElement('button');
+                bioBtn.className = 'num-key ghost';
+                bioBtn.innerHTML = '<i class="fas fa-fingerprint"></i>';
+                bioBtn.onclick = () => triggerBiometrics();
+                c.appendChild(bioBtn);
+
+                const zero = document.createElement('button');
+                zero.className = 'num-key';
+                zero.innerText = '0';
+                zero.onclick = () => onKey(0);
+                c.appendChild(zero);
+
+                const del = document.createElement('button');
+                del.className = 'num-key ghost';
+                del.innerHTML = '<i class="fas fa-backspace"></i>';
+                del.onclick = () => onKey('del');
+                c.appendChild(del);
+            };
+            makePad('setup-numpad', handleSetupPinKey);
+            makePad('unlock-numpad', handleUnlockPinKey);
+        }
+
+        // 4. PHIÊN ĐĂNG NHẬP & BẢO MẬT
+        function checkAppSession() {
+            const isRegistered = localStorage.getItem('vts_dd_registered') === 'true';
+            const isUnlocked = sessionStorage.getItem('vts_dd_unlocked') === 'true';
+
+            if (isRegistered) {
+                if (isUnlocked) {
+                    verifyUserPermission();
+                } else {
+                    showAuthStep('step-unlock');
+                    hideSplashScreen();
+                    setTimeout(triggerBiometrics, 200);
+                }
+            } else {
+                showAuthStep('step-google');
+                hideSplashScreen();
+            }
+        }
+
+        function showAuthStep(stepId) {
+            ['step-google', 'step-set-pin', 'step-unlock'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = (id === stepId) ? 'block' : 'none';
+            });
+        }
+
+        async function handleGoogleAuth() {
+            const btn = document.getElementById('btn-google-login');
+            const originalContent = btn.innerHTML;
+
+            try {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fas fa-spinner fa-spin" style="color: var(--primary); font-size: 1.15rem;"></i> Đang kết nối Google...`;
+
+                const provider = new firebase.auth.GoogleAuthProvider();
+                await ddAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+                
+                const res = await ddAuth.signInWithPopup(provider);
+
+                btn.innerHTML = `<i class="fas fa-spinner fa-spin" style="color: var(--primary); font-size: 1.15rem;"></i> Đang kiểm tra quyền hạn...`;
+                const roleCheck = await checkUserRole(res.user);
+
+                if (roleCheck.valid) {
+                    showAuthStep('step-set-pin');
+                } else {
+                    alert(roleCheck.message);
+                    await ddAuth.signOut();
+                }
+            } catch (err) {
+                if (err.code !== 'auth/popup-closed-by-user') {
+                    alert("Lỗi đăng nhập: " + err.message);
+                }
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalContent;
+            }
+        }
+
+        function handleSetupPinKey(key) {
+            let targetArray = isConfirmingPIN ? pinConfirmInput : pinInput;
+            if (key === 'del') targetArray.pop();
+            else if (targetArray.length < 6) targetArray.push(key);
+
+            updateDots('setup-pin-dots', targetArray.length);
+
+            if (targetArray.length === 6) {
+                if (!isConfirmingPIN) {
+                    setTimeout(() => {
+                        isConfirmingPIN = true;
+                        document.getElementById('pin-title').innerText = "XÁC NHẬN MÃ PIN";
+                        document.getElementById('pin-desc').innerText = "Nhập lại mã PIN 6 số vừa tạo";
+                        updateDots('setup-pin-dots', 0);
+                    }, 200);
+                } else {
+                    if (pinInput.join('') === pinConfirmInput.join('')) {
+                        localStorage.setItem('vts_dd_pin', pinInput.join(''));
+                        localStorage.setItem('vts_dd_registered', 'true');
+                        trySetupBiometric();
+                    } else {
+                        alert("Mã PIN không trùng khớp. Vui lòng tạo lại!");
+                        pinInput = [];
+                        pinConfirmInput = [];
+                        isConfirmingPIN = false;
+                        document.getElementById('pin-title').innerText = "TẠO MÃ PIN TRUY CẬP";
+                        document.getElementById('pin-desc').innerText = "Nhập 6 số để đăng nhập nhanh mỗi ngày";
+                        updateDots('setup-pin-dots', 0);
+                    }
+                }
+            }
+        }
+
+        function handleUnlockPinKey(key) {
+            if (key === 'del') unlockPinInput.pop();
+            else if (unlockPinInput.length < 6) unlockPinInput.push(key);
+
+            updateDots('unlock-pin-dots', unlockPinInput.length);
+
+            if (unlockPinInput.length === 6) {
+                const savedPIN = localStorage.getItem('vts_dd_pin');
+                if (unlockPinInput.join('') === savedPIN) {
+                    sessionStorage.setItem('vts_dd_unlocked', 'true');
+                    verifyUserPermission();
+                } else {
+                    alert("Sai mã PIN!");
+                    unlockPinInput = [];
+                    updateDots('unlock-pin-dots', 0);
+                }
+            }
+        }
+
+        function updateDots(containerId, len) {
+            const dots = document.querySelectorAll(`#${containerId} span`);
+            dots.forEach((d, idx) => {
+                if (idx < len) d.classList.add('active');
+                else d.classList.remove('active');
+            });
+        }
+
+        async function trySetupBiometric() {
+            if (window.PublicKeyCredential) {
+                try {
+                    const opt = {
+                        publicKey: {
+                            challenge: new Uint8Array([1, 2, 3, 4, 5]),
+                            rp: { name: "VTS Attendance" },
+                            user: { id: new Uint8Array([1]), name: "user", displayName: "User" },
+                            pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+                            authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" }
+                        }
+                    };
+                    const cred = await navigator.credentials.create(opt);
+                    if (cred) {
+                        const rawId = new Uint8Array(cred.rawId);
+                        localStorage.setItem('vts_dd_bio_id', btoa(String.fromCharCode.apply(null, rawId)));
+                    }
+                } catch(e) {}
+            }
+            sessionStorage.setItem('vts_dd_unlocked', 'true');
+            verifyUserPermission();
+        }
+
+        async function triggerBiometrics() {
+            const bioId = localStorage.getItem('vts_dd_bio_id');
+            if (!bioId || !window.PublicKeyCredential) return;
+            try {
+                const rawId = Uint8Array.from(atob(bioId), c => c.charCodeAt(0));
+                const assertion = await navigator.credentials.get({
+                    publicKey: {
+                        challenge: new Uint8Array([1, 2, 3, 4, 5]),
+                        allowCredentials: [{ id: rawId, type: "public-key" }],
+                        userVerification: "required"
+                    }
+                });
+                if (assertion) {
+                    sessionStorage.setItem('vts_dd_unlocked', 'true');
+                    verifyUserPermission();
+                }
+            } catch(e) {}
+        }
+
+        // 5. PHÂN QUYỀN TÀI KHOẢN & BÁO LỖI CHI TIẾT
+        async function checkUserRole(user) {
+            if (!user) return { valid: false, message: "Không tìm thấy thông tin đăng nhập!" };
+            const email = (user.email || '').toLowerCase();
+
+            if (typeof ALLOWED_ADMIN_EMAILS !== 'undefined' && ALLOWED_ADMIN_EMAILS.map(e => e.toLowerCase()).includes(email)) {
+                currentUserRole = 'admin';
+                currentUser = { 
+                    displayName: user.displayName || 'Quản Trị Viên', 
+                    email: user.email, 
+                    photoURL: user.photoURL,
+                    phone: 'N/A',
+                    expiryDate: 'Vô thời hạn'
+                };
+                allowedClasses = ['ALL'];
+                return { valid: true };
+            }
+
+            const snap = await ddDb.collection("yt_collaborators").where("email", "==", email).get();
+            if (snap.empty) {
+                return { valid: false, message: "⛔ Tài khoản không hợp lệ hoặc chưa được phân quyền truy cập hệ thống Điểm danh!" };
+            }
+
+            const data = snap.docs[0].data();
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            if (data.status !== 'active') {
+                return { valid: false, message: "🔒 Tài khoản của bạn đã bị KHÓA TẠM THỜI!\nVui lòng liên hệ Phòng Y Tế để được hỗ trợ." };
+            }
+
+            if (data.expiryDate && data.expiryDate < todayStr) {
+                const expDateFormatted = new Date(data.expiryDate).toLocaleDateString('vi-VN');
+                return { valid: false, message: `⏳ Tài khoản đã HẾT HẠN chứng chỉ đăng nhập (hạn sử dụng đến ngày ${expDateFormatted})!\nVui lòng liên hệ Phòng Y tế để gia hạn quyền truy cập.` };
+            }
+
+            currentUserRole = data.role || 'gvcn';
+            currentUser = { 
+                displayName: data.name || user.displayName, 
+                email: user.email, 
+                photoURL: user.photoURL,
+                phone: data.phone || 'Chưa cập nhật',
+                expiryDate: data.expiryDate ? new Date(data.expiryDate).toLocaleDateString('vi-VN') : 'Không giới hạn'
+            };
+
+            if (currentUserRole === 'quansinh') {
+                allowedClasses = ['ALL'];
+            } else {
+                allowedClasses = data.assignedClasses || (data.class ? [data.class] : []);
+            }
+            return { valid: true };
+        }
+
+        async function verifyUserPermission() {
+            const user = ddAuth.currentUser;
+            if (user) {
+                const roleCheck = await checkUserRole(user);
+                if (roleCheck.valid) {
+                    initAppUI();
+                } else {
+                    alert(roleCheck.message);
+                    sessionStorage.clear();
+                    ddAuth.signOut();
+                    showAuthStep('step-google');
+                }
+            } else {
+                ddAuth.onAuthStateChanged(async (u) => {
+                    if (u) {
+                        const roleCheck = await checkUserRole(u);
+                        if (roleCheck.valid) {
+                            initAppUI();
+                        } else {
+                            alert(roleCheck.message);
+                            sessionStorage.clear();
+                            ddAuth.signOut();
+                            showAuthStep('step-google');
+                        }
+                    } else {
+                        showAuthStep('step-google');
+                    }
+                });
+            }
+        }
+
+        async function initAppUI() {
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('app-main').style.display = 'block';
+            hideSplashScreen();
+            
+            document.getElementById('user-name').innerText = currentUser.displayName;
+            if (currentUser.photoURL) document.getElementById('user-avatar').src = currentUser.photoURL;
+
+            const roleBadge = document.getElementById('user-role-badge');
+            if (currentUserRole === 'admin') {
+                roleBadge.innerText = 'Admin';
+                roleBadge.className = 'user-badge badge-admin';
+            } else if (currentUserRole === 'quansinh') {
+                roleBadge.innerText = 'Quản Sinh';
+                roleBadge.className = 'user-badge badge-quansinh';
+            } else {
+                roleBadge.innerText = 'GVCN';
+                roleBadge.className = 'user-badge badge-gvcn';
+            }
+
+            if (typeof loadMasterCryptoKey === "function") await loadMasterCryptoKey();
+            await fetchAndCacheStudents();
+            populateClassDropdown();
+            loadDailyAbsentRecords();
+        }
+
+        // 6. KHỞI TẠO BỘ LỌC LỚP
+        function populateClassDropdown() {
+            const filterSelect = document.getElementById('class-filter');
+            let classesToRender = [];
+
+            if (allowedClasses.includes('ALL')) {
+                const classSet = new Set();
+                allStudentsCache.forEach(s => { if (s.class) classSet.add(s.class); });
+                classesToRender = Array.from(classSet).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+            } else {
+                classesToRender = [...allowedClasses];
+            }
+
+            filterSelect.innerHTML = '';
+            if (classesToRender.length === 1 && !allowedClasses.includes('ALL')) {
+                filterSelect.innerHTML = `<option value="${classesToRender[0]}">Lớp ${classesToRender[0]}</option>`;
+                filterSelect.value = classesToRender[0];
+                filterSelect.disabled = true;
+            } else {
+                let options = '';
+                classesToRender.forEach(c => {
+                    options += `<option value="${c}">Lớp ${c}</option>`;
+                });
+                if (allowedClasses.includes('ALL')) {
+                    options += `<option value="ALL">🔍 Toàn trường (Tất cả)</option>`;
+                }
+                filterSelect.innerHTML = options;
+
+                if (lastSelectedClass && (classesToRender.includes(lastSelectedClass) || lastSelectedClass === 'ALL')) {
+                    filterSelect.value = lastSelectedClass;
+                } else if (classesToRender.length > 0) {
+                    filterSelect.value = classesToRender[0];
+                }
+            }
+
+            onClassFilterChanged();
+        }
+
+        // 7. THAY ĐỔI LỚP & TÌM KIẾM HỌC SINH
+        function onClassFilterChanged() {
+            const selectedClass = document.getElementById('class-filter').value;
+            document.getElementById('search-student-input').value = '';
+            clearSelection();
+            
+            if (selectedClass !== 'ALL') {
+                localStorage.setItem('vts_last_class', selectedClass);
+                const roster = allStudentsCache.filter(s => s.class === selectedClass);
+                renderStudentList(roster);
+            } else {
+                renderStudentList([]);
+                document.getElementById('student-list-container').innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-search"></i>
+                        <p style="font-weight:700; margin-top:8px;">Tìm kiếm toàn trường</p>
+                        <p style="font-size:0.8rem; margin-top:4px;">Nhập tên hoặc mã học sinh vào ô tìm kiếm ở trên.</p>
+                    </div>`;
+                document.getElementById('student-count-display').innerText = `Học sinh: 0`;
+            }
+        }
+
+        function handleSearchInput() {
+            clearTimeout(searchDebounceTimeout);
+            searchDebounceTimeout = setTimeout(() => {
+                const queryRaw = document.getElementById('search-student-input').value.trim();
+                const queryNormalized = removeVietnameseTones(queryRaw);
+                const selectedClass = document.getElementById('class-filter').value;
+
+                let dataset = (selectedClass === 'ALL') 
+                    ? allStudentsCache 
+                    : allStudentsCache.filter(s => s.class === selectedClass);
+
+                if (!queryRaw) {
+                    if (selectedClass === 'ALL') {
+                        return onClassFilterChanged();
+                    }
+                    return renderStudentList(dataset);
+                }
+
+                const filtered = dataset.filter(s => {
+                    const nameNorm = removeVietnameseTones(s.name);
+                    const idNorm = s.id.toLowerCase();
+                    const dobRaw = (s.dob || '').toLowerCase(); // VD: 2008-05-12
+                    const dobFormatted = s.dob ? new Date(s.dob).toLocaleDateString('vi-VN') : ''; // VD: 12/05/2008
+                    return nameNorm.includes(queryNormalized) || 
+                           idNorm.includes(queryNormalized) || 
+                           dobRaw.includes(queryNormalized) || 
+                           dobFormatted.includes(queryNormalized);
+                });
+
+                renderStudentList(filtered, selectedClass === 'ALL');
+            }, 150);
+        }
+
+        function clearSearch() {
+            document.getElementById('search-student-input').value = '';
+            handleSearchInput();
+        }
+
+        // 8. RENDER DANH SÁCH & LỰA CHỌN
+        function renderStudentList(studentsData, forceShowClass = false) {
+            const safeData = Array.isArray(studentsData) ? studentsData : [];
+            currentDisplayedStudents = safeData;
+            const container = document.getElementById('student-list-container');
+            document.getElementById('student-count-display').innerText = `Hiển thị: ${safeData.length} học sinh`;
+
+            if (safeData.length === 0) {
+                container.innerHTML = `<div class="empty-state"><p>Không tìm thấy học sinh nào.</p></div>`;
+                return;
+            }
+
+            let html = '';
+            safeData.forEach(s => {
+                const isSelected = selectedStudentIds.has(s.id);
+                const classBadge = forceShowClass ? `<span class="s-class-badge">${s.class}</span>` : '';
+                const dobStr = s.dob ? new Date(s.dob).toLocaleDateString('vi-VN') : '';
+                const dobBadge = dobStr ? `<span style="font-size:0.75rem; color:#64748b; margin-left:6px;"><i class="far fa-calendar-alt"></i> ${dobStr}</span>` : '';
+            
+                html += `
+                    <div class="student-item ${isSelected ? 'selected' : ''}" onclick="toggleStudentSelection('${s.id}')">
+                        <div class="info">
+                            <div class="s-name">${s.name}</div>
+                            <div style="margin-top: 4px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+                                <span class="s-id">${s.id}</span>
+                                ${classBadge}
+                                ${dobBadge}
+                            </div>
+                        </div>
+                        <div class="check-icon">
+                            <i class="fas ${isSelected ? 'fa-check-circle' : 'fa-circle'}"></i>
+                        </div>
+                    </div>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function toggleStudentSelection(studentId) {
+            if (selectedStudentIds.has(studentId)) {
+                selectedStudentIds.delete(studentId);
+            } else {
+                selectedStudentIds.add(studentId);
+            }
+            renderStudentList(currentDisplayedStudents, document.getElementById('class-filter').value === 'ALL');
+            updateActionBar();
+        }
+
+        function selectAllVisible() {
+            currentDisplayedStudents.forEach(s => selectedStudentIds.add(s.id));
+            renderStudentList(currentDisplayedStudents, document.getElementById('class-filter').value === 'ALL');
+            updateActionBar();
+        }
+
+        function clearSelection() {
+            selectedStudentIds.clear();
+            renderStudentList(currentDisplayedStudents, document.getElementById('class-filter').value === 'ALL');
+            updateActionBar();
+        }
+
+        function updateActionBar() {
+            const count = selectedStudentIds.size;
+            const bar = document.getElementById('action-bottom-bar');
+            const btnSubmit = document.getElementById('btn-save');
+            const titleText = document.getElementById('action-selected-count');
+
+            if (count > 0) {
+                bar.classList.add('show');
+                titleText.innerText = `✓ Đã chọn ${count} học sinh`;
+                btnSubmit.innerHTML = `✓ Ghi nhận vắng (${count})`;
+            } else {
+                bar.classList.remove('show');
+            }
+        }
+
+        function selectReason(reason, el) {
+            selectedReason = reason;
+            document.querySelectorAll('.reason-chip').forEach(c => c.className = 'reason-chip');
+            
+            if (reason === 'P') el.classList.add('active-p');
+            else if (reason === 'KP') el.classList.add('active-kp');
+            else if (reason === 'B') el.classList.add('active-b');
+
+            document.getElementById('sick-box').style.display = (reason === 'B') ? 'block' : 'none';
+        }
+
+        // 9. GHI NHẬN LÔ ĐIỂM DANH LÊN FIRESTORE
+        async function submitAttendanceBatch() {
+            const date = document.getElementById('att-date-input').value;
+            const symptom = document.getElementById('symptom-input').value.trim();
+
+            if (selectedStudentIds.size === 0) {
+                return alert("Vui lòng chọn ít nhất 1 học sinh!");
+            }
+            if (selectedReason === 'B' && !symptom) {
+                return alert("Vui lòng nhập triệu chứng báo bệnh!");
+            }
+
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const [selY, selM, selD] = date.split('-').map(Number);
+            const targetDate = new Date(selY, selM - 1, selD);
+            targetDate.setHours(0, 0, 0, 0);
+            
+            const diffDays = Math.round((today - targetDate) / (1000 * 60 * 60 * 24));
+
+            if (diffDays < 0) {
+                return alert("⚠️ Không thể điểm danh cho ngày trong tương lai!");
+            }
+            if (diffDays > 2) {
+                return alert("⚠️ Chỉ được phép điểm danh cho ngày hiện tại và 2 ngày liền kề trước.\nĐể cập nhật điểm danh từ ngày thứ 3 trở lên, vui lòng liên hệ Phòng Y tế!");
+            }
+
+            const btn = document.getElementById('btn-save');
+            const orgHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang lưu...';
+
+            try {
+                const existingSnap = await ddDb.collection('yt_attendance').where('date', '==', date).get();
+                const duplicateStudents = [];
+
+                existingSnap.forEach(doc => {
+                    const data = doc.data();
+                    if (selectedStudentIds.has(data.studentId)) {
+                        duplicateStudents.push(data.name || data.studentId);
+                    }
+                });
+
+                if (duplicateStudents.length > 0) {
+                    alert(`⚠️ Học sinh [${duplicateStudents.join(', ')}] đã được điểm danh trong ngày này! Vui lòng bỏ chọn.`);
+                    btn.disabled = false;
+                    btn.innerHTML = orgHtml;
+                    return;
+                }
+
+                const batch = ddDb.batch();
+                const studentIdArray = Array.from(selectedStudentIds);
+                let savedCount = 0;
+
+                studentIdArray.forEach(stId => {
+                    const studentObj = allStudentsCache.find(s => s.id === stId);
+                    if (!studentObj) return;
+
+                    const attRef = ddDb.collection('yt_attendance').doc();
+                    const attData = {
+                        studentId: studentObj.id,
+                        name: studentObj.name,
+                        class: studentObj.class,
+                        date: date,
+                        reason: selectedReason,
+                        recordedBy: currentUser.displayName,
+                        recorderRole: currentUserRole,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    };
+
+                    if (selectedReason === 'B') {
+                        attData.symptom = symptom;
+                        attData.diagnosis = "Chờ Phòng Y Tế kiểm tra";
+                        attData.isPendingAdmin = true;
+
+                        const notiRef = ddDb.collection('yt_notifications').doc();
+                        batch.set(notiRef, {
+                            title: `🚨 BÁO BỆNH: ${studentObj.name} (${studentObj.class})`,
+                            content: `${currentUser.displayName} báo ca bệnh: ${studentObj.name} - Lớp ${studentObj.class}. Triệu chứng: ${symptom}`,
+                            targetType: "admin",
+                            type: "sick_alert",
+                            sender: currentUser.displayName,
+                            relatedAttendanceId: attRef.id,
+                            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                    } else {
+                        const notiStudentRef = ddDb.collection('yt_notifications').doc();
+                        const reasonText = selectedReason === 'P' ? 'Có phép' : 'Không phép';
+                        batch.set(notiStudentRef, {
+                            title: "Thông báo Điểm danh Vắng",
+                            content: `Ghi nhận vắng ngày ${new Date(date).toLocaleDateString('vi-VN')} (${reasonText}). Người ghi nhận: ${currentUser.displayName}.`,
+                            targetType: "student",
+                            targetValue: studentObj.id,
+                            relatedAttendanceId: attRef.id,
+                            sender: currentUser.displayName,
+                            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                    }
+
+                    batch.set(attRef, attData);
+                    savedCount++;
+                });
+
+                await batch.commit();
+
+                alert(`✅ Ghi nhận thành công ${savedCount} học sinh!`);
+                clearSelection();
+                document.getElementById('symptom-input').value = '';
+                loadDailyAbsentRecords();
+
+            } catch (err) {
+                alert("Lỗi khi ghi nhận: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = orgHtml;
+            }
+        }
+
+        // 10. TẢI DANH SÁCH ĐÃ VẮNG & HỦY ĐIỂM DANH
+        async function loadDailyAbsentRecords() {
+            const date = document.getElementById('att-date-input').value;
+            const container = document.getElementById('absent-list-container');
+            if (!date || !container) return;
+
+            try {
+                let query = ddDb.collection('yt_attendance').where('date', '==', date);
+
+                if (!allowedClasses.includes('ALL') && allowedClasses.length > 0) {
+                    query = query.where('class', 'in', allowedClasses);
+                }
+
+                const snap = await query.get();
+                const records = [];
+                snap.forEach(d => records.push({ id: d.id, ...d.data() }));
+
+                document.getElementById('absent-today-count').innerText = records.length;
+
+                if (records.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <i class="fas fa-user-check"></i>
+                            <p>Không có học sinh nào vắng trong ngày này.</p>
+                        </div>`;
+                    return;
+                }
+
+                let html = '';
+                records.forEach(r => {
+                    const badgeMap = {
+                        'P': '<span class="badge-reason badge-p">Có phép</span>',
+                        'KP': '<span class="badge-reason badge-kp">Không phép</span>',
+                        'B': '<span class="badge-reason badge-b">Bệnh</span>'
+                    };
+                    const badge = badgeMap[r.reason] || '';
+
+                    html += `
+                        <div class="absent-card">
+                            <div class="absent-info">
+                                <h5>${r.name} ${badge}</h5>
+                                <span>Lớp: <strong>${r.class}</strong> | Ghi nhận: ${r.recordedBy || 'Hệ thống'}</span>
+                                ${r.reason === 'B' ? `<div style="font-size:0.75rem; color:#d97706; margin-top:3px;">🩺 ${r.symptom || 'Chưa rõ triệu chứng'}</div>` : ''}
+                            </div>
+                            <button onclick="deleteAbsentRecord('${r.id}', '${r.name}')" class="btn-delete-record" title="Hủy điểm danh">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>`;
+                });
+                container.innerHTML = html;
+
+            } catch (e) {
+                container.innerHTML = `<div style="color:red; text-align:center; padding:20px;">Lỗi nạp dữ liệu: ${e.message}</div>`;
+            }
+        }
+
+        async function deleteAbsentRecord(docId, name) {
+            if (!confirm(`Xóa điểm danh của học sinh "${name}"?\n(Các thông báo liên quan cũng sẽ được thu hồi).`)) return;
+
+            try {
+                const batch = ddDb.batch();
+                const attRef = ddDb.collection('yt_attendance').doc(docId);
+                batch.delete(attRef);
+
+                const notiSnap = await ddDb.collection('yt_notifications')
+                    .where('relatedAttendanceId', '==', docId).get();
+                notiSnap.forEach(doc => batch.delete(doc.ref));
+
+                await batch.commit();
+                alert("✅ Đã hủy điểm danh thành công!");
+                loadDailyAbsentRecords();
+            } catch(e) {
+                alert("Lỗi khi xóa: " + e.message);
+            }
+        }
+
+        // 11. XỬ LÝ NGÀY THÁNG VÀ ĐIỀU HƯỚNG
+        function getTodayStr() {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function initDate() {
+            const dateStr = getTodayStr();
+            const input = document.getElementById('att-date-input');
+            input.value = dateStr;
+            input.max = dateStr;
+            updateDateText(dateStr);
+        }
+
+        function openDatePicker() {
+            const input = document.getElementById('att-date-input');
+            input.max = getTodayStr();
+            if (input.showPicker) {
+                input.showPicker();
+            } else {
+                input.click();
+            }
+        }
+
+        function adjustDate(days) {
+            const input = document.getElementById('att-date-input');
+            const todayStr = getTodayStr();
+            
+            if (days > 0 && input.value >= todayStr) {
+                return;
+            }
+
+            let d = new Date(input.value);
+            d.setDate(d.getDate() + days);
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            let dateStr = `${yyyy}-${mm}-${dd}`;
+
+            if (dateStr > todayStr) dateStr = todayStr;
+
+            input.value = dateStr;
+            onDateChanged();
+        }
+
+        function onDateChanged() {
+            const input = document.getElementById('att-date-input');
+            const todayStr = getTodayStr();
+            
+            if (input.value > todayStr) {
+                alert("⚠️ Không thể chọn ngày trong tương lai!");
+                input.value = todayStr;
+            }
+
+            updateDateText(input.value);
+            clearSelection();
+            loadDailyAbsentRecords();
+        }
+
+        function updateDateText(dateStr) {
+            const d = new Date(dateStr);
+            const today = new Date();
+            const todayStr = getTodayStr();
+
+            if (d.toDateString() === today.toDateString()) {
+                document.getElementById('date-text-display').innerText = "Hôm nay (" + d.toLocaleDateString('vi-VN') + ")";
+            } else {
+                document.getElementById('date-text-display').innerText = d.toLocaleDateString('vi-VN');
+            }
+            const nextBtn = document.getElementById('btn-next-date');
+            if (nextBtn) {
+                nextBtn.style.visibility = (dateStr >= todayStr) ? 'hidden' : 'visible';
+            }
+        }
+
+        function switchTab(tabId, btn) {
+            document.querySelectorAll('.nav-segment-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('pane-attendance').style.display = (tabId === 'pane-attendance') ? 'block' : 'none';
+            document.getElementById('pane-history').style.display = (tabId === 'pane-history') ? 'block' : 'none';
+            if (tabId === 'pane-history') loadDailyAbsentRecords();
+        }
+
+        function openProfile() {
+            if (!currentUser) return;
+
+            document.getElementById('prof-avatar').src = currentUser.photoURL || 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+            document.getElementById('prof-name').innerText = currentUser.displayName;
+            document.getElementById('prof-email').innerText = currentUser.email || '---';
+            document.getElementById('prof-phone').innerText = currentUser.phone || '---';
+            document.getElementById('prof-expiry').innerText = currentUser.expiryDate || 'Không giới hạn';
+
+            const hasBio = !!localStorage.getItem('vts_dd_bio_id');
+            const bioToggle = document.getElementById('profile-bio-toggle');
+            if (bioToggle) bioToggle.checked = hasBio;
+            
+            const badge = document.getElementById('prof-role-badge');
+            const roleText = document.getElementById('prof-role-text');
+
+            if (currentUserRole === 'admin') {
+                badge.innerText = 'Admin';
+                badge.className = 'user-badge badge-admin';
+                roleText.innerText = 'Quản Trị';
+                document.getElementById('prof-classes').innerText = 'Toàn trường';
+            } else if (currentUserRole === 'quansinh') {
+                badge.innerText = 'Quản Sinh';
+                badge.className = 'user-badge badge-quansinh';
+                roleText.innerText = 'Quản Sinh';
+                document.getElementById('prof-classes').innerText = 'Toàn trường';
+            } else {
+                badge.innerText = 'GVCN';
+                badge.className = 'user-badge badge-gvcn';
+                roleText.innerText = 'GVCN/ Lớp trưởng';
+                document.getElementById('prof-classes').innerText = allowedClasses.length > 0 ? allowedClasses.join(', ') : 'Chưa phân công';
+            }
+
+            document.querySelector('.date-stepper').style.display = 'none';
+            document.querySelector('.nav-segments').style.display = 'none';
+            document.getElementById('pane-attendance').style.display = 'none';
+            document.getElementById('pane-history').style.display = 'none';
+            document.getElementById('action-bottom-bar').classList.remove('show');
+
+            document.getElementById('pane-profile').style.display = 'block';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function closeProfile() {
+            document.querySelector('.date-stepper').style.display = 'flex';
+            document.querySelector('.nav-segments').style.display = 'flex';
+            document.getElementById('pane-profile').style.display = 'none';
+            
+            const firstTabBtn = document.querySelectorAll('.nav-segment-btn')[0];
+            switchTab('pane-attendance', firstTabBtn);
+        }
+
+        // ==========================================
+        // 12. XỬ LÝ SINH TRẮC HỌC & ĐỔI MÃ PIN
+        // ==========================================
+        async function handleToggleBiometrics(toggleEl) {
+            if (toggleEl.checked) {
+                if (!window.PublicKeyCredential) {
+                    alert("Thiết bị hoặc trình duyệt của bạn không hỗ trợ xác thực Sinh trắc học!");
+                    toggleEl.checked = false;
+                    return;
+                }
+
+                try {
+                    const opt = {
+                        publicKey: {
+                            challenge: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
+                            rp: { name: "VTS Attendance App" },
+                            user: { 
+                                id: new Uint8Array([1, 2, 3, 4]), 
+                                name: currentUser ? currentUser.email : "user", 
+                                displayName: currentUser ? currentUser.displayName : "User" 
+                            },
+                            pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+                            authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+                            timeout: 60000
+                        }
+                    };
+
+                    const cred = await navigator.credentials.create(opt);
+                    if (cred) {
+                        const rawId = new Uint8Array(cred.rawId);
+                        localStorage.setItem('vts_dd_bio_id', btoa(String.fromCharCode.apply(null, rawId)));
+                        alert("✅ Đã kích hoạt mở khóa bằng Vân tay / FaceID thành công!");
+                    } else {
+                        toggleEl.checked = false;
+                    }
+                } catch (e) {
+                    alert("Không thể thiết lập Sinh trắc học: " + e.message);
+                    toggleEl.checked = false;
+                }
+            } else {
+                if (confirm("Bạn có chắc muốn tắt mở khóa bằng Vân tay / FaceID?")) {
+                    localStorage.removeItem('vts_dd_bio_id');
+                    alert("Đã tắt mở khóa Sinh trắc học.");
+                } else {
+                    toggleEl.checked = true;
+                }
+            }
+        }
+
+        let changePinStep = 1; 
+        let tempOldPin = [];
+        let tempNewPin = [];
+        let tempConfirmPin = [];
+
+        function initChangePinNumpad() {
+            const c = document.getElementById('change-pin-numpad');
+            if (!c) return;
+            c.innerHTML = '';
+            for (let i = 1; i <= 9; i++) {
+                const btn = document.createElement('button');
+                btn.className = 'num-key';
+                btn.innerText = i;
+                btn.onclick = () => handleChangePinKey(i);
+                c.appendChild(btn);
+            }
+            const emptyBtn = document.createElement('button');
+            emptyBtn.className = 'num-key ghost';
+            c.appendChild(emptyBtn);
+
+            const zero = document.createElement('button');
+            zero.className = 'num-key';
+            zero.innerText = '0';
+            zero.onclick = () => handleChangePinKey(0);
+            c.appendChild(zero);
+
+            const del = document.createElement('button');
+            del.className = 'num-key ghost';
+            del.innerHTML = '<i class="fas fa-backspace"></i>';
+            del.onclick = () => handleChangePinKey('del');
+            c.appendChild(del);
+        }
+
+        function openChangePinModal() {
+            changePinStep = 1;
+            tempOldPin = [];
+            tempNewPin = [];
+            tempConfirmPin = [];
+            
+            document.getElementById('change-pin-title').innerText = "NHẬP PIN HIỆN TẠI";
+            document.getElementById('change-pin-desc').innerText = "Nhập mã PIN 6 số đang sử dụng";
+            updateDots('change-pin-dots', 0);
+            
+            initChangePinNumpad();
+            document.getElementById('modal-change-pin').style.display = 'flex';
+        }
+
+        function closeChangePinModal() {
+            document.getElementById('modal-change-pin').style.display = 'none';
+        }
+
+        function handleChangePinKey(key) {
+            let activeArray;
+            if (changePinStep === 1) activeArray = tempOldPin;
+            else if (changePinStep === 2) activeArray = tempNewPin;
+            else activeArray = tempConfirmPin;
+
+            if (key === 'del') {
+                activeArray.pop();
+            } else if (activeArray.length < 6) {
+                activeArray.push(key);
+            }
+
+            updateDots('change-pin-dots', activeArray.length);
+
+            if (activeArray.length === 6) {
+                setTimeout(() => {
+                    if (changePinStep === 1) {
+                        const savedPin = localStorage.getItem('vts_dd_pin');
+                        if (tempOldPin.join('') === savedPin) {
+                            changePinStep = 2;
+                            document.getElementById('change-pin-title').innerText = "NHẬP PIN MỚI";
+                            document.getElementById('change-pin-desc').innerText = "Nhập mã PIN 6 số mới bạn muốn đặt";
+                            updateDots('change-pin-dots', 0);
+                        } else {
+                            alert("❌ Mã PIN hiện tại không chính xác!");
+                            tempOldPin = [];
+                            updateDots('change-pin-dots', 0);
+                        }
+                    } else if (changePinStep === 2) {
+                        changePinStep = 3;
+                        document.getElementById('change-pin-title').innerText = "XÁC NHẬN PIN MỚI";
+                        document.getElementById('change-pin-desc').innerText = "Nhập lại mã PIN mới một lần nữa";
+                        updateDots('change-pin-dots', 0);
+                    } else if (changePinStep === 3) {
+                        if (tempNewPin.join('') === tempConfirmPin.join('')) {
+                            localStorage.setItem('vts_dd_pin', tempNewPin.join(''));
+                            alert("🎉 Đổi mã PIN thành công! Hãy ghi nhớ mã PIN mới của bạn.");
+                            closeChangePinModal();
+                        } else {
+                            alert("❌ Mã PIN xác nhận không khớp! Vui lòng nhập lại PIN mới.");
+                            changePinStep = 2;
+                            tempNewPin = [];
+                            tempConfirmPin = [];
+                            document.getElementById('change-pin-title').innerText = "NHẬP PIN MỚI";
+                            document.getElementById('change-pin-desc').innerText = "Nhập mã PIN 6 số mới bạn muốn đặt";
+                            updateDots('change-pin-dots', 0);
+                        }
+                    }
+                }, 150);
+            }
+        }
+
+        function handleLogout() {
+            if (confirm("Đăng xuất khỏi ứng dụng Điểm danh?")) {
+                sessionStorage.clear();
+                localStorage.removeItem('vts_dd_registered');
+                localStorage.removeItem('vts_dd_pin');
+                localStorage.removeItem('vts_dd_bio_id');
+                ddAuth.signOut().then(() => location.reload());
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                lastInactiveTime = Date.now();
+            } else {
+                if (lastInactiveTime && (Date.now() - lastInactiveTime > 3 * 60 * 1000)) {
+                    sessionStorage.removeItem('vts_dd_unlocked');
+                    unlockPinInput = [];
+                    updateDots('unlock-pin-dots', 0);
+                    showAuthStep('step-unlock');
+                }
+            }
+        });
+
+        async function handleRefreshData() {
+            const btn = document.getElementById('btn-sync-data');
+            const icon = btn.querySelector('i');
+            
+            btn.disabled = true;
+            icon.classList.add('fa-spin');
+
+            try {
+                await fetchAndCacheStudents(true);
+                populateClassDropdown();
+                await loadDailyAbsentRecords();
+
+                alert("✅ Dữ liệu học sinh và điểm danh đã được cập nhật mới nhất!");
+            } catch (error) {
+                alert("❌ Lỗi khi cập nhật dữ liệu: " + error.message);
+            } finally {
+                btn.disabled = false;
+                icon.classList.remove('fa-spin');
+            }
+        }
+    </script>
+</body>
+</html>

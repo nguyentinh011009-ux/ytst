@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kho Dược</title>
+    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png">
+    <link rel="icon" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" sizes="32x32" type="image/png">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
+    <style>
+        /* === NÂNG CẤP GIAO DIỆN (FULL MÀN HÌNH & HIỆN ĐẠI) === */
+        
+        /* Mở rộng 100% màn hình */
+        .admin-main { flex: 1; padding: 25px; width: 100%; box-sizing: border-box; overflow-x: hidden; }
+        .tab-pane { max-width: 100% !important; display: none; animation: fadeIn 0.3s; }
+        .tab-pane.active { display: block; }
+        .form-card { max-width: 100% !important; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; }
+        
+        /* Bảng hiển thị đẹp hơn */
+        .admin-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+        .admin-table th { background: #f8fafc; color: #475569; padding: 15px; font-size: 0.9rem; text-transform: uppercase; border-bottom: 2px solid #e2e8f0; }
+        .admin-table td { padding: 15px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        .admin-table tbody tr:hover { background-color: #f8fafc; }
+
+        /* Ô nhập liệu hiện đại */
+        .pharma-label { font-size: 0.85rem; font-weight: bold; color: #64748b; margin-bottom: 6px; display: block; }
+        .pharma-input { width: 100%; padding: 12px 15px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; color: #1e293b; transition: 0.2s; outline: none; background: white; font-family: inherit; }
+        .pharma-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15); }
+        .pharma-input:disabled { background: #f1f5f9; color: #94a3b8; cursor: not-allowed; }
+
+        /* Lưới nhập Lô hàng (Matrix) đã được cân chỉnh lại tỷ lệ */
+        .batch-grid-row { 
+            display: grid; 
+            /* Tỷ lệ mới: Lô(1.2) - NSX(1.5) - HSD(1.5) - SL(0.8) - Đơn vị(1.2) - Nút Xóa(44px) */
+            grid-template-columns: 1.2fr 1.5fr 1.5fr 0.8fr 1.2fr 44px; 
+            gap: 12px; 
+            align-items: end; 
+            background: #f8fafc; 
+            padding: 15px; 
+            border-radius: 10px; 
+            border: 1px dashed #cbd5e1; 
+            margin-bottom: 10px; 
+            transition: 0.2s; 
+        }
+        .batch-grid-row:hover { border-color: #94a3b8; background: #f1f5f9; }
+        /* Chỉnh lại tỷ lệ cho Form Nhập kho (Có thêm cột Tên sản phẩm ở đầu) */
+        .batch-grid-row.import-row { 
+            grid-template-columns: 2fr 1.2fr 1.5fr 1.5fr 0.8fr 1.2fr 44px; 
+        }
+        .batch-grid-row.export-row { grid-template-columns: 3fr 2fr 1fr 44px; }
+        .batch-grid-row.adjust-row { grid-template-columns: 3fr 2fr 1fr 1fr 44px; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* CSS IN ẤN CHUẨN (Giữ nguyên như cũ) */
+/* === CSS IN ẤN CHUẨN A4 NGANG MỚI === */
+        @media print {
+            body * { visibility: hidden; }
+            #print-section, #print-section * { visibility: visible; }
+            #print-section { position: absolute; left: 0; top: 0; width: 100%; color: black !important; font-family: "Times New Roman", Times, serif !important; background: white !important;}
+            
+            /* Cấu hình trang A4 Ngang, lề 10mm */
+            @page { size: A4 landscape; margin: 10mm; }
+            
+            /* Header góc trái (Canh giữa nội bộ) */
+            .print-header-topleft { width: 350px; text-align: center; margin-bottom: 20px; float: left; }
+            .print-header-topleft p { margin: 2px 0; font-size: 11pt !important; line-height: 1.3;}
+            .print-header-topleft .bold-school { font-weight: bold; }
+            
+            .clear-float { clear: both; }
+
+            /* Tiêu đề chính */
+            .print-title { text-align: center; font-weight: bold; font-size: 16pt !important; margin: 20px 0 5px 0; text-transform: uppercase;}
+            .print-subtitle { text-align: center; font-size: 12pt !important; margin-bottom: 5px; }
+            .print-date { text-align: center; font-style: italic; font-size: 11pt !important; margin-bottom: 20px; }
+            
+            /* Bảng báo cáo */
+            .print-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 11pt !important;}
+            .print-table th, .print-table td { border: 1px solid black; padding: 6px 4px; text-align: center; vertical-align: middle; }
+            .print-table th { font-weight: bold; background-color: #f0f0f0 !important; -webkit-print-color-adjust: exact; }
+            .print-table td.text-left { text-align: left; }
+            .print-table thead { display: table-header-group; }
+            .print-table tr { page-break-inside: avoid; }
+            
+            /* Chữ ký */
+            .print-signatures { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-top: 30px; font-size: 12pt !important; page-break-inside: avoid;}
+            
+            /* Chân trang */
+            .print-footer { text-align: left; font-style: italic; font-size: 9pt !important; margin-top: 30px; padding-top: 10px; width: 100%; page-break-inside: avoid;}
+        }
+/* CSS Tùy chỉnh ô Tìm kiếm Sản phẩm */
+        .ts-wrapper.pharma-input { padding: 0; border: none; background: transparent; }
+        .ts-wrapper .ts-control { border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 10px 15px; font-size: 0.95rem; font-family: inherit; box-shadow: none; background: white; cursor: text;}
+        .ts-wrapper.focus .ts-control { border-color: #3b82f6; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15); }
+        .ts-dropdown { border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 10px 25px rgba(0,0,0,0.1); font-size: 0.95rem; padding: 5px 0;}
+        .ts-dropdown .option { padding: 10px 15px; cursor: pointer; }
+        .ts-dropdown .active { background-color: #f8fafc; color: #2563eb; font-weight: bold; }
+    </style>
+</head>
+<body style="background: #f1f5f9;">
+
+    <!-- MÀN HÌNH CHỜ XÁC THỰC -->
+    <div id="auth-loading" style="position: fixed; inset: 0; background: white; z-index: 99999; display: flex; align-items: center; justify-content: center; flex-direction: column;">
+        <i class="fas fa-spinner fa-spin fa-3x" style="color: #0062ff; margin-bottom: 15px;"></i>
+        <h3 style="color: #334155;">Đang kết nối Kho Dược...</h3>
+    </div>
+
+    <div class="admin-wrapper" style="display: none;" id="main-wrapper">
+        <!-- SIDEBAR -->
+        <aside class="admin-sidebar" style="min-width: 260px; flex-shrink: 0; box-shadow: 4px 0 15px rgba(0,0,0,0.05);">
+            <div style="text-align:center; margin-bottom:30px;">
+                <h2 style="font-size:1.6rem; color:white; margin-bottom:5px;"><i class="fas fa-notes-medical"></i> KHO DƯỢC</h2>
+                <span style="font-size:0.75rem; color:#94a3b8; text-transform:uppercase; letter-spacing: 1px;">THPT Võ Thị Sáu- BRVT</span>
+            </div>
+            <nav>
+                <button class="admin-tab-btn active" onclick="switchPharmTab('tab-catalog', this)"><i class="fas fa-boxes"></i> Danh mục & Tồn kho</button>
+                <button class="admin-tab-btn" onclick="switchPharmTab('tab-import', this)"><i class="fas fa-arrow-alt-circle-down"></i> Lịch sử Nhập kho</button>
+                <button class="admin-tab-btn" onclick="switchPharmTab('tab-export', this)"><i class="fas fa-arrow-alt-circle-up"></i> Lịch sử Xuất kho</button>
+		<button class="admin-tab-btn" onclick="switchPharmTab('tab-adjust', this)"><i class="fas fa-clipboard-check"></i> Điều chỉnh & Kiểm kho</button>
+                <button class="admin-tab-btn" onclick="switchPharmTab('tab-report', this)"><i class="fas fa-chart-pie"></i> Báo cáo & Thống kê</button>
+                <div style="height: 1px; background: rgba(255,255,255,0.1); margin: 20px 0;"></div>
+                <a href="admin.html" class="admin-tab-btn" style="text-decoration:none;"><i class="fas fa-sign-out-alt"></i> Thoát về Quản trị</a>
+            </nav>
+        </aside>
+
+        <!-- MAIN CONTENT (ĐÃ FULL MÀN HÌNH) -->
+        <main class="admin-main">
+            
+            <!-- TAB 1: DANH MỤC VÀ TỒN KHO -->
+            <section id="tab-catalog" class="tab-pane active">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+                    <h2 style="margin:0; font-size: 1.8rem; color: #1e293b;">Danh mục Dược phẩm & Vật tư</h2>
+                    <div style="display: flex; gap: 12px;">
+                        <div style="position: relative;">
+                            <i class="fas fa-search" style="position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: #94a3b8;"></i>
+                            <input type="text" id="search-catalog" class="pharma-input" style="padding-left: 40px; width: 300px; border-radius: 30px;" placeholder="Tìm tên thuốc, vật tư..." oninput="renderCatalogTable()">
+                        </div>
+                        <button class="btn btn-secondary" onclick="document.getElementById('excel-upload').click()"><i class="fas fa-file-excel"></i> Nhập từ Excel</button>
+                        <input type="file" id="excel-upload" accept=".xlsx, .xls" style="display: none;" onchange="importCatalogExcel(event)">
+                        <button class="btn btn-secondary" onclick="downloadExcelTemplate()" style="background: #f8fafc; color: #475569; border: 1px solid #cbd5e1;"><i class="fas fa-download"></i> Tải File Mẫu</button>
+                        <button class="btn btn-secondary" onclick="exportCatalog()"><i class="fas fa-file-export"></i> Xuất Excel</button>
+                        <button class="btn btn-secondary" onclick="exportCatalogPDF()" style="background:#fff1f2; color:#b91c1c; border:1px solid #fecaca;"><i class="fas fa-file-pdf"></i> Xuất PDF</button>
+                        <button class="btn btn-primary" onclick="openItemModal()" style="padding: 0 25px;"><i class="fas fa-plus"></i> Thêm Sản Phẩm Mới</button>
+                    </div>
+                </div>
+
+                <div class="form-card" style="padding: 0; overflow-x: auto;">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 10%;">Phân loại</th>
+                                <th style="width: 30%;">Sản phẩm (Biệt dược - Thương mại)</th>
+                                <th style="width: 15%;">NSX</th>
+                                <th>Chi tiết Các lô & Tồn kho</th>
+                                <th style="width: 12%; text-align: right;">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="catalog-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB 2: XUẤT KHO -->
+            <section id="tab-export" class="tab-pane">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h2 style="margin:0; font-size: 1.8rem; color: #1e293b;">Lịch sử Phiếu Xuất kho</h2>
+                    <button class="btn btn-primary" style="background: #ef4444; padding: 0 35px; height: 48px; font-size: 1.05rem; font-weight: bold; border-radius: 30px; box-shadow: 0 4px 10px rgba(239, 68, 68, 0.3);" onclick="openExportModal()"><i class="fas fa-file-export" style="margin-right: 8px; font-size: 1.2rem;"></i> TẠO PHIẾU XUẤT MỚI</button>
+                </div>
+                <div class="form-card" style="padding: 0;">
+                    <table class="admin-table">
+                        <thead><tr><th>Mã Phiếu</th><th>Ngày xuất</th><th>Người nhận</th><th>Lý do</th><th style="text-align:right;">Thao tác</th></tr></thead>
+                        <tbody id="export-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+<!-- TAB 3: NHẬP KHO -->
+            <section id="tab-import" class="tab-pane">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px;">
+                    <h2 style="margin:0; font-size: 1.8rem; color: #1e293b;">Lịch sử Phiếu Nhập kho</h2>
+                    <div style="display: flex; gap: 12px;">
+                        <!-- NÚT MỚI THÊM: Tải file mẫu và Nhập Excel -->
+                        <button class="btn btn-secondary" onclick="downloadImportTemplate()" style="background: #f8fafc; color: #475569; border: 1px solid #cbd5e1;"><i class="fas fa-download"></i> Tải Mẫu Nhập Kho</button>
+                        <button class="btn btn-secondary" onclick="document.getElementById('excel-import-tx').click()" style="background: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd;"><i class="fas fa-file-excel"></i> Tạo Phiếu từ Excel</button>
+                        <input type="file" id="excel-import-tx" accept=".xlsx, .xls" style="display: none;" onchange="importTransactionExcel(event)">
+                        
+                        <!-- Nút Nhập thủ công cũ -->
+                        <button class="btn btn-primary" style="background: #10b981; padding: 0 35px; height: 48px; font-size: 1.05rem; font-weight: bold; border-radius: 30px; box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3);" onclick="openImportModal()"><i class="fas fa-file-import" style="margin-right: 8px; font-size: 1.2rem;"></i> TẠO PHIẾU NHẬP MỚI</button>
+                    </div>
+                </div>
+                <div class="form-card" style="padding: 0;">
+                    <table class="admin-table">
+                        <thead><tr><th>Mã Phiếu</th><th>Ngày nhập</th><th>Ghi chú / Nguồn</th><th>Người tạo</th><th style="text-align:right;">Thao tác</th></tr></thead>
+                        <tbody id="import-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+<!-- TAB: ĐIỀU CHỈNH KHO (MỚI) -->
+            <section id="tab-adjust" class="tab-pane">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h2 style="margin:0; font-size: 1.8rem; color: #1e293b;">Lịch sử Kiểm & Điều chỉnh kho</h2>
+                    <button class="btn btn-primary" style="background: #f59e0b; padding: 0 35px; height: 48px; border-radius: 30px;" onclick="openAdjustModal()"><i class="fas fa-clipboard-check"></i> TẠO PHIẾU KIỂM KHO</button>
+                </div>
+                <div class="form-card" style="padding: 0;">
+                    <table class="admin-table">
+                        <thead><tr><th>Mã Phiếu</th><th>Ngày kiểm</th><th>Lý do điều chỉnh</th><th>Người thực hiện</th><th style="text-align:right;">Thao tác</th></tr></thead>
+                        <tbody id="adjust-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+            <!-- TAB 4: BÁO CÁO -->
+            <section id="tab-report" class="tab-pane">
+                <h2 style="font-size: 1.8rem; color: #1e293b;">In Báo Cáo Tồn Kho</h2>
+                <div class="form-card" style="max-width: 600px; margin-top: 20px;">
+                    <div style="background: #e0f2fe; color: #1e40af; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 0.95rem;">
+                        <i class="fas fa-info-circle"></i> Hệ thống sẽ tự động tính toán và xuất file PDF danh sách tồn kho thực tế tính đến thời điểm xuất báo cáo.
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px;">
+                        <div>
+                            <label class="pharma-label">Chọn Tháng (Để trống nếu in cả năm)</label>
+                            <select id="rpt-month" class="pharma-input">
+                                <option value="">-- In Báo cáo Toàn Năm --</option>
+                                <option value="1">Tháng 1</option><option value="2">Tháng 2</option><option value="3">Tháng 3</option><option value="4">Tháng 4</option><option value="5">Tháng 5</option><option value="6">Tháng 6</option><option value="7">Tháng 7</option><option value="8">Tháng 8</option><option value="9">Tháng 9</option><option value="10">Tháng 10</option><option value="11">Tháng 11</option><option value="12">Tháng 12</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="pharma-label">Chọn Năm</label>
+                            <input type="number" id="rpt-year" value="2024" class="pharma-input">
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" style="width: 100%; justify-content: center; height: 50px; font-size: 1.1rem;" onclick="generateReportPDF()"><i class="fas fa-print"></i> XUẤT BẢN IN PDF</button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- KHU VỰC CHỨA HTML ĐỂ IN -->
+    <div id="print-section" style="display:none;"></div>
+
+    <!-- ======================================================= -->
+    <!-- MODAL 1: THÊM/SỬA SẢN PHẨM (CATALOG) ĐƯỢC THIẾT KẾ RỘNG RÃI -->
+    <!-- ======================================================= -->
+    <div id="modal-item" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15,23,42,0.8); z-index: 10000; align-items: center; justify-content: center;">
+        <div class="form-card fade-in" style="width: 100%; max-width: 1100px; max-height: 90vh; overflow-y: auto; position: relative; padding: 30px;">
+            <button onclick="document.getElementById('modal-item').style.display='none'" style="position:absolute; top:20px; right:20px; border:none; background:none; font-size:1.8rem; color:#94a3b8; cursor:pointer;"><i class="fas fa-times"></i></button>
+            <h2 id="item-modal-title" style="color: #2563eb; margin-bottom: 25px; font-size: 1.6rem;"><i class="fas fa-capsules"></i> Thêm Dược phẩm / Vật tư mới</h2>
+            <input type="hidden" id="item-id">
+            
+            <div style="background: #f8fafc; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 25px;">
+                <h4 style="margin: 0 0 15px 0; color: #475569;">1. Thông tin chung</h4>
+                <div style="display: grid; grid-template-columns: 1fr 2fr 1fr 1fr; gap: 20px;">
+                    <div><label class="pharma-label">Phân loại</label><select id="item-type" class="pharma-input nav-main" onkeydown="pharmaKeyNav(event)"><option value="drug">💊 Thuốc</option><option value="supply">🩹 Vật tư</option></select></div>
+                    <div><label class="pharma-label">Tên sản phẩm</label><input type="text" id="item-name" class="pharma-input nav-main" placeholder="VD: Paracetamol 500mg (Panadol 500mg)" onkeydown="pharmaKeyNav(event)"></div>
+                    <div><label class="pharma-label">Nhà SX</label><input type="text" id="item-nsx" class="pharma-input nav-main" placeholder="VD: GSK" onkeydown="pharmaKeyNav(event)"></div>
+                    <div><label class="pharma-label">Đơn vị gốc</label><input type="text" id="item-unit" class="pharma-input nav-main" placeholder="VD: Viên, Hộp..." onkeydown="pharmaKeyNav(event)"></div>
+                </div>
+            </div>
+
+            <h4 style="margin: 0 0 15px 0; color: #475569;">2. Nhập các Lô hàng (Batches)</h4>
+            <div id="batch-container"></div>
+            
+            <button class="btn" id="btn-add-batch" style="margin-top: 5px; background: #e0e7ff; color: #2563eb; border: 1px dashed #3b82f6; width: 100%; justify-content: center;" onclick="addBatchRow()">
+                <i class="fas fa-plus"></i> Thêm dòng Lô hàng mới (Hoặc ấn Enter ở dòng cuối cùng)
+            </button>
+
+            <div style="margin-top: 35px; border-top: 1px solid #e2e8f0; padding-top: 20px;">
+                <button class="btn btn-primary" style="width: 100%; justify-content: center; height: 55px; font-size: 1.1rem; background: #2563eb;" onclick="saveItem()">
+                    <i class="fas fa-save"></i> LƯU VÀO DANH MỤC KHO
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: TẠO PHIẾU XUẤT KHO -->
+    <div id="modal-export" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15,23,42,0.8); z-index: 10000; align-items: center; justify-content: center;">
+        <div class="form-card fade-in" style="width: 100%; max-width: 1100px; max-height: 90vh; overflow-y: auto; position: relative; padding: 30px; border-top: 6px solid #ef4444;">
+            <button onclick="document.getElementById('modal-export').style.display='none'" style="position:absolute; top:20px; right:20px; border:none; background:none; font-size:1.8rem; color:#94a3b8; cursor:pointer;"><i class="fas fa-times"></i></button>
+            <h2 style="color: #ef4444; margin-bottom: 25px; font-size: 1.6rem;"><i class="fas fa-arrow-alt-circle-up"></i> TẠO LỆNH XUẤT KHO</h2>
+            
+           <div style="background: #fff1f2; padding: 20px; border-radius: 12px; border: 1px solid #fecaca; margin-bottom: 25px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 20px;">
+                    <div><label class="pharma-label">Người nhận</label><input type="text" id="exp-receiver" class="pharma-input nav-main" placeholder="Họ tên người nhận..." onkeydown="pharmaKeyNav(event)"></div>
+                    <div>
+                        <label class="pharma-label">Lý do xuất</label>
+                        <input type="text" id="exp-reason" class="pharma-input nav-main" placeholder="VD: Cấp phát y tế..." onkeydown="pharmaKeyNav(event)">
+                        <label style="display:flex; align-items:center; gap:5px; margin-top:8px; font-size:0.85rem; color:#ef4444; font-weight:bold; cursor:pointer;">
+                            <input type="checkbox" id="exp-is-damaged" style="width:16px; height:16px; cursor:pointer;"> Xuất do Hỏng / Hết hạn
+                        </label>
+                    </div>
+                    <div><label class="pharma-label">Ghi chú thêm</label><input type="text" id="exp-notes" class="pharma-input nav-main" placeholder="..." onkeydown="pharmaKeyNav(event)"></div>
+                </div>
+            </div>
+
+            <h4 style="margin: 0 0 15px 0; color: #475569;">Danh sách Sản phẩm xuất kho</h4>
+            <div id="exp-items-container"></div>
+            
+            <button class="btn" id="btn-add-export" style="margin-top: 5px; background: #fef2f2; color: #ef4444; border: 1px dashed #ef4444; width: 100%; justify-content: center;" onclick="addExportRow()">
+                <i class="fas fa-plus"></i> Thêm sản phẩm xuất (Hoặc ấn Enter ở dòng cuối cùng)
+            </button>
+
+            <button class="btn btn-primary" style="width: 100%; justify-content: center; height: 55px; margin-top: 35px; background: #ef4444; border: none; font-size: 1.1rem; box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3);" onclick="processExport()">
+                <i class="fas fa-check-circle"></i> CHỐT XUẤT KHO & IN PHIẾU PDF
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL 3: TẠO PHIẾU NHẬP KHO -->
+    <div id="modal-import" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15,23,42,0.8); z-index: 10000; align-items: center; justify-content: center;">
+        <div class="form-card fade-in" style="width: 100%; max-width: 1200px; max-height: 90vh; overflow-y: auto; position: relative; padding: 30px; border-top: 6px solid #10b981;">
+            <button onclick="document.getElementById('modal-import').style.display='none'" style="position:absolute; top:20px; right:20px; border:none; background:none; font-size:1.8rem; color:#94a3b8; cursor:pointer;"><i class="fas fa-times"></i></button>
+            <h2 style="color: #10b981; margin-bottom: 25px; font-size: 1.6rem;"><i class="fas fa-arrow-alt-circle-down"></i> TẠO LỆNH NHẬP KHO</h2>
+            
+            <div style="background: #f0fdf4; padding: 20px; border-radius: 12px; border: 1px solid #a7f3d0; margin-bottom: 25px;">
+                <div><label class="pharma-label">Nguồn nhập / Lý do / Ghi chú</label><input type="text" id="imp-notes" class="pharma-input nav-main" placeholder="VD: Nhập kho tháng 1/2024 từ Sở..." onkeydown="pharmaKeyNav(event)"></div>
+            </div>
+
+            <h4 style="margin: 0 0 15px 0; color: #475569;">Danh sách Sản phẩm nhập kho (Lưu ý: Phải tạo Tên sản phẩm trong Danh mục trước)</h4>
+            <div id="imp-items-container"></div>
+            
+            <button class="btn" id="btn-add-import" style="margin-top: 5px; background: #ecfdf5; color: #10b981; border: 1px dashed #10b981; width: 100%; justify-content: center;" onclick="addImportRow()">
+                <i class="fas fa-plus"></i> Thêm sản phẩm nhập (Hoặc ấn Enter ở dòng cuối cùng)
+            </button>
+
+            <button class="btn btn-primary" style="width: 100%; justify-content: center; height: 55px; margin-top: 35px; background: #10b981; border: none; font-size: 1.1rem; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);" onclick="processImport()">
+                <i class="fas fa-check-circle"></i> CHỐT NHẬP KHO & IN PHIẾU PDF
+            </button>
+        </div>
+    </div>
+<!-- MODAL 4: KIỂM & ĐIỀU CHỈNH KHO (MỚI) -->
+    <div id="modal-adjust" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15,23,42,0.8); z-index: 10000; align-items: center; justify-content: center;">
+        <div class="form-card fade-in" style="width: 100%; max-width: 1100px; max-height: 90vh; overflow-y: auto; position: relative; padding: 30px; border-top: 6px solid #f59e0b;">
+            <button onclick="document.getElementById('modal-adjust').style.display='none'" style="position:absolute; top:20px; right:20px; border:none; background:none; font-size:1.8rem; color:#94a3b8; cursor:pointer;"><i class="fas fa-times"></i></button>
+            <h2 style="color: #f59e0b; margin-bottom: 25px; font-size: 1.6rem;"><i class="fas fa-clipboard-check"></i> ĐIỀU CHỈNH & KIỂM KHO THỰC TẾ</h2>
+            
+            <div style="background: #fffbeb; padding: 20px; border-radius: 12px; border: 1px solid #fde68a; margin-bottom: 25px;">
+                <div>
+                    <label class="pharma-label">Lý do điều chỉnh</label>
+                    <input type="text" id="adj-reason" class="pharma-input nav-main" placeholder="VD: Kiểm kê định kỳ tháng 12 phát hiện sai lệch..." onkeydown="pharmaKeyNav(event)">
+                    <label style="display:flex; align-items:center; gap:5px; margin-top:8px; font-size:0.85rem; color:#f59e0b; font-weight:bold; cursor:pointer;">
+                        <input type="checkbox" id="adj-is-damaged" style="width:16px; height:16px; cursor:pointer;"> Đánh dấu hao hụt là do Hỏng / Hết hạn
+                    </label>
+                </div>
+            </div>
+
+            <h4 style="margin: 0 0 15px 0; color: #475569;">Nhập số lượng Tồn kho thực tế (Hệ thống tự tính chênh lệch)</h4>
+            <div id="adj-items-container"></div>
+            
+            <button class="btn" id="btn-add-adjust" style="margin-top: 5px; background: #fffbeb; color: #f59e0b; border: 1px dashed #f59e0b; width: 100%; justify-content: center;" onclick="addAdjustRow()">
+                <i class="fas fa-plus"></i> Thêm sản phẩm cần điều chỉnh
+            </button>
+
+            <button class="btn btn-primary" style="width: 100%; justify-content: center; height: 55px; margin-top: 35px; background: #f59e0b; border: none; font-size: 1.1rem;" onclick="processAdjust()">
+                <i class="fas fa-check-circle"></i> CHỐT ĐIỀU CHỈNH KHO
+            </button>
+        </div>
+    </div>
+    <!-- ================= SCRIPT XỬ LÝ LÕI ================= -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="../assets/config.js"></script>
+	<script src="../assets/js/crypto.js"></script>
+    <script src="../assets/auth-check.js"></script>
+    <script src="../assets/js/duoc.js"></script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bảo mật hệ thống</title>
+    <!-- Sử dụng tệp style.css dùng chung có sẵn của bạn -->
+    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png">
+    <link rel="icon" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" sizes="32x32" type="image/png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        /* CSS bổ trợ riêng cho chức năng Cấu hình hệ thống */
+        .sys-tabs { display: flex; gap: 10px; margin-bottom: 30px; border-bottom: 2px solid #cbd5e1; padding-bottom: 10px; }
+        .sys-tab-btn { background: none; border: none; padding: 10px 20px; font-size: 1rem; font-weight: bold; color: var(--text-gray); cursor: pointer; border-radius: 8px; transition: 0.2s; }
+        .sys-tab-btn.active { background: var(--primary-grad); color: white; }
+        .sys-pane { display: none; }
+        .sys-pane.active { display: block; }
+        .status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: bold; }
+        .status-ok { background: #d1fae5; color: #065f46; }
+        .status-alert { background: #fee2e2; color: #991b1b; }
+        /* Toggle Switch */
+        .switch { position: relative; display: inline-block; width: 50px; height: 26px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; inset: 0; background-color: #cbd5e1; border-radius: 34px; transition: 0.3s; }
+        .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 4px; bottom: 4px; background-color: white; border-radius: 50%; transition: 0.3s; }
+        input:checked + .slider { background-color: #10b981; }
+        input:checked + .slider:before { transform: translateX(24px); }
+    </style>
+</head>
+<body style="background: #f1f5f9; padding: 30px;">
+
+    <!-- MÀN HÌNH CHỜ XÁC THỰC BẢO MẬT -->
+    <div id="sys-auth-loading" style="position:fixed; inset:0; background:white; z-index:9999; display:flex; align-items:center; justify-content:center; flex-direction:column;">
+        <i class="fas fa-shield-alt fa-3x fa-spin" style="color:#0062ff; margin-bottom:15px;"></i>
+        <h2>Đang kiểm tra quyền...</h2>
+    </div>
+
+    <div id="sys-main-container" style="max-width: 1000px; margin: 0 auto; display: none;">
+        <!-- Thanh tiêu đề & Nút quay về -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+            <h1 style="color: var(--text-dark); margin: 0;"><i class="fas fa-cogs"></i> Bảo mật hệ thống</h1>
+            <a href="admin.html" class="btn btn-secondary" style="text-decoration: none;"><i class="fas fa-arrow-left"></i> Quay lại Admin</a>
+        </div>
+
+        <!-- Chuyển đổi TAB phụ -->
+        <div class="sys-tabs">
+            <button class="sys-tab-btn active" onclick="switchSysTab('pane-backup', this)"><i class="fas fa-database"></i> Sao lưu & Khôi phục</button>
+            <button class="sys-tab-btn" onclick="switchSysTab('pane-logs', this)"><i class="fas fa-history"></i> Nhật ký hoạt động</button>
+        </div>
+
+        <!-- TAB 1: SAO LƯU & KHÔI PHỤC -->
+        <div id="pane-backup" class="sys-pane active">
+            
+            <!-- CẤU HÌNH THƯ MỤC LƯU TRỮ -->
+            <div class="form-card" style="border-left: 5px solid #0062ff;">
+                <h3 style="color: #0062ff; margin-bottom: 10px;"><i class="fas fa-folder-open"></i> Thư mục lưu trữ tự động</h3>
+                <p style="color: var(--text-gray); font-size: 0.9rem; margin-bottom: 20px;">Để hệ thống tự động ghi file sao lưu hằng ngày, vui lòng chọn một thư mục trống trên máy tính của bạn.</p>
+                
+                <div style="display: flex; gap: 15px; align-items: center; background: #f8fafc; padding: 15px; border-radius: 10px; border: 1px solid #cbd5e1;">
+                    <button onclick="requestFolderPermission()" class="btn btn-primary" style="padding: 10px 20px;"><i class="fas fa-folder-plus"></i> Chọn thư mục lưu</button>
+                    <div>
+                        <div style="font-size: 0.8rem; color:#64748b; font-weight: bold;">TRẠNG THÁI THƯ MỤC:</div>
+                        <div id="folder-status-badge" class="status-badge status-alert"><i class="fas fa-times-circle"></i> Chưa chọn thư mục</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CHỨC NĂNG SAO LƯU -->
+            <div class="form-card" style="border-left: 5px solid #10b981;">
+                <h3 style="color: #10b981; margin-bottom: 15px;"><i class="fas fa-cloud-download-alt"></i> Công cụ Sao lưu (Backup)</h3>
+                
+                <div style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 20px; border-radius: 10px; margin-bottom: 20px;">
+                    <div>
+                        <strong style="font-size: 1.05rem; display: block; margin-bottom: 5px;">Tự động sao lưu hằng ngày</strong>
+                        <span style="color: var(--text-gray); font-size: 0.85rem;">Hệ thống sẽ âm thầm sao lưu dữ liệu khi bạn mở máy làm việc mỗi ngày.</span>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="chk-auto-backup" onchange="toggleAutoBackupSetting()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <button onclick="executeManualBackup()" id="btn-manual-backup" class="btn btn-success" style="width: 100%; justify-content: center; height: 50px; font-size: 1.05rem;"><i class="fas fa-download"></i> THỰC HIỆN SAO LƯU NGAY (THỦ CÔNG)</button>
+		<div style="margin-top: 18px; font-size: 0.9rem; color: var(--text-gray); display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #cbd5e1; padding-top: 12px;">
+                    <span>Thời gian sao lưu gần nhất trên hệ thống:</span>
+                    <strong id="lbl-last-backup-time" style="color: #10b981;">Đang đối chiếu...</strong>
+                </div>
+            </div>
+
+<!-- KHUNG KHÔI PHỤC TOÀN DIỆN MỚI -->
+<div class="form-card" style="border-left: 5px solid #ef4444;">
+    <h3 style="color: #ef4444; margin-bottom: 10px;"><i class="fas fa-cloud-upload-alt"></i> Khôi phục dữ liệu thông minh (Restore)</h3>
+    <p style="color: var(--text-gray); font-size: 0.9rem; margin-bottom: 20px;">Tải lên tệp tin sao lưu toàn hệ thống `.json`. Hệ thống sẽ tự động phân tách và khôi phục vào đúng vị trí của từng phân mục (Tự động bỏ qua các bản ghi đã tồn tại).</p>
+    
+    <div style="background: #f8fafc; padding: 20px; border-radius: 12px; border: 1px dashed #cbd5e1;">
+        <input type="file" id="file-restore-universal" accept=".json" style="width: 100%; margin-bottom: 15px;">
+        <button onclick="processUniversalRestore()" id="btn-universal-restore" class="btn btn-danger" style="width:100%; justify-content:center; height: 45px;"><i class="fas fa-trash-restore"></i> Tiến hành Khôi phục thông minh</button>
+    </div>
+ </div>
+            <div class="form-card" style="border-left: 5px solid #f59e0b; margin-top: 30px;">
+                <h3 style="color: #f59e0b; margin-bottom: 10px;"><i class="fas fa-key"></i> Khóa giải mã dự phòng sự cố (Emergency Bypass)</h3>
+                <p style="color: var(--text-gray); font-size: 0.9rem; margin-bottom: 20px;">Trường hợp xảy ra sự cố kết nối máy chủ Cloudflare hoặc thay đổi chìa khóa gốc ngoài ý muốn, bạn có thể nhập trực tiếp chìa khóa giải mã vào đây để mở khóa khẩn cấp dữ liệu.</p>
+                
+                <div style="display: flex; gap: 15px; align-items: center; background: #fffbeb; padding: 15px; border-radius: 10px; border: 1px solid #fde68a;">
+                    <input type="password" id="manual-key-input" placeholder="Nhập chuỗi khóa bí mật..." style="flex: 1; padding: 12px 15px; border-radius: 8px; border: 1px solid #cbd5e1; outline: none; font-size: 0.95rem;">
+                    <button onclick="applyManualCryptoKey()" class="btn" style="background: #f59e0b; color: white; padding: 12px 24px; border-radius: 8px; font-weight: bold; border: none; cursor: pointer; white-space: nowrap;"><i class="fas fa-unlock"></i> Áp dụng khóa</button>
+                </div>
+            </div>
+        </div>
+</div>
+
+        <!-- TAB 2: NHẬT KÝ HOẠT ĐỘNG (AUDIT LOGS) -->
+        <div id="pane-logs" class="sys-pane">
+            <div class="form-card" style="padding: 0;">
+                <div style="padding: 20px; border-bottom: 1px solid #cbd5e1; display: flex; justify-content: space-between; align-items: center;">
+                    <h3 style="margin: 0; color: var(--text-dark);"><i class="fas fa-shield-alt"></i> Nhật ký bảo mật</h3>
+                    <button onclick="loadAuditLogs()" class="btn" style="background: #e2e8f0;"><i class="fas fa-sync-alt"></i> Làm mới</button>
+                </div>
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 20%;">Thời gian</th>
+                            <th style="width: 25%;">Tài khoản thực hiện</th>
+                            <th style="width: 15%;">Tác vụ</th>
+                            <th>Mô tả hoạt động</th>
+                        </tr>
+                    </thead>
+                    <tbody id="audit-logs-tbody">
+                        <tr><td colspan="4" style="text-align: center;">Đang tải nhật ký...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    
+    <script src="../assets/config.js"></script>
+    <script src="../assets/auth-check.js"></script>
+    <script src="../assets/js/system.js"></script>
+<!-- POPUP: CHI TIẾT NHẬT KÝ BẢO MẬT (MỚI NÂNG CẤP) -->
+<div id="audit-detail-modal" class="modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.8); z-index:11000; align-items:center; justify-content:center; padding:20px;">
+    <div class="form-card fade-in" style="width:100%; max-width:600px; position:relative; padding:30px; box-shadow: 0 20px 40px rgba(0,0,0,0.15); border-top: 6px solid #1e293b; border-radius: 16px;">
+        <!-- Nút đóng -->
+        <button onclick="document.getElementById('audit-detail-modal').style.display='none'" style="position:absolute; top:20px; right:20px; border:none; background:#f1f5f9; width:35px; height:35px; border-radius:50%; font-size:1.5rem; cursor:pointer; color:#64748b; display:flex; align-items:center; justify-content:center;">&times;</button>
+        
+        <h3 style="color:#1e293b; margin-top:0; margin-bottom:20px; font-size:1.25rem;"><i class="fas fa-shield-alt"></i> Chi Tiết Nhật Ký Hoạt Động</h3>
+        
+        <!-- Widget thời gian & Tác vụ -->
+        <div style="background:#f8fafc; padding:15px; border-radius:10px; border:1px solid #e2e8f0; margin-bottom:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.9rem;">
+                <div>⚡ Tác vụ: <span id="log-det-action" class="badge badge-active" style="padding: 4px 10px;">--</span></div>
+                <div>📅 Thời gian: <strong id="log-det-time" style="color:#475569;">--</strong></div>
+            </div>
+        </div>
+
+        <!-- Chi tiết các trường dữ liệu theo ảnh chụp Firestore -->
+        <div style="font-size:0.95rem; line-height:1.7; display:flex; flex-direction:column; gap:12px; text-align: left;">
+            <div>👤 <strong>Tài khoản thực hiện:</strong> <span id="log-det-user">--</span></div>
+            <div>🎯 <strong>Bảng tác động (Target):</strong> <code id="log-det-target" style="background:#e0e7ff; color:#2563eb; padding:2px 8px; border-radius:4px; font-weight:bold;">--</code></div>
+            <div>🔑 <strong>Mã đối tượng (Target ID):</strong> <code id="log-det-target-id" style="background:#f1f5f9; padding:2px 6px; border-radius:4px; font-family:monospace; font-weight:bold;">--</code></div>
+            <div>📝 <strong>Mô tả chi tiết:</strong> <p id="log-det-desc" style="background:#f8fafc; padding:12px; border-radius:8px; border:1px solid #cbd5e1; margin-top:5px; font-weight:500; color:#1e293b;"></p></div>
+            
+            <!-- Thông tin thiết bị (clientInfo) -->
+            <h4 style="border-bottom:1px dashed #cbd5e1; padding-bottom:5px; margin-top:10px; color:#475569; font-size:0.9rem;"><i class="fas fa-desktop"></i> Thông tin thiết bị (Client Info)</h4>
+            <div style="background:#f8fafc; padding:12px; border-radius:8px; border:1px solid #e2e8f0; font-size:0.85rem; color:#475569; display:flex; flex-direction:column; gap:6px;">
+		<div>📱 Tên thiết bị truy cập: <strong id="log-det-device" style="color: #2563eb; font-size: 0.9rem;">--</strong></div>
+                <div>💻 Hệ điều hành (Platform): <strong id="log-det-platform" style="color:#0f172a;">--</strong></div>
+                <div style="word-break: break-all;">🌐 Trình duyệt (User Agent): <span id="log-det-ua" style="font-family:monospace; font-size:0.75rem; color:#64748b;">--</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

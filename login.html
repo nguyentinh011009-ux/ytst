@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cổng Đăng Nhập Học Sinh - THPT Võ Thị Sáu</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png">
+    <link rel="icon" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" sizes="32x32" type="image/png">
+    <link rel="stylesheet" href="assets/css/login.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        /* Ép buộc danh sách hướng dẫn VnEdu hiển thị hàng ngang song song */
+        .modal-content .guide-steps {
+            list-style: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+        }
+
+        .modal-content .guide-steps li {
+            display: flex !important;
+            align-items: center !important; /* Căn giữa chữ và ảnh theo chiều dọc */
+            gap: 12px !important;
+            margin-bottom: 20px !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+
+        .modal-content .step-content {
+            display: flex !important;
+            flex-direction: row !important; /* Ép buộc luôn nằm trên một hàng ngang */
+            align-items: center !important;
+            justify-content: space-between !important;
+            flex: 1 !important;
+            width: 100% !important;
+            gap: 15px !important;
+        }
+
+        .modal-content .step-text {
+            flex: 1 !important; /* Tự động giãn rộng để chiếm không gian trống */
+            font-size: 0.9rem !important;
+            line-height: 1.5 !important;
+            color: #334155 !important;
+            white-space: normal !important; /* Chặn việc ép chữ xuống dòng từng từ */
+            word-break: break-word !important;
+        }
+
+        /* Khóa cứng kích thước ảnh minh họa thu nhỏ */
+        .modal-content .tutorial-img {
+            width: 75px !important;
+            height: 75px !important;
+            min-width: 75px !important; /* Không cho phép ảnh bị bóp méo */
+            max-width: 75px !important;
+            min-height: 75px !important;
+            max-height: 75px !important;
+            object-fit: cover !important; /* Cắt ảnh vừa vặn khung vuông */
+            border-radius: 10px !important;
+            border: 1.5px solid #e2e8f0 !important;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08) !important;
+            flex-shrink: 0 !important;
+            cursor: pointer !important;
+            transition: transform 0.2s ease !important;
+        }
+
+        .modal-content .tutorial-img:hover {
+            transform: scale(1.15) !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-wrapper">
+        <div class="login-container">
+            <!-- Header Card -->
+            <div class="login-header">
+                <img src="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" alt="Logo" class="school-logo">
+                <h2>CỔNG ĐĂNG NHẬP</h2>
+                <p>HỆ THỐNG Y TẾ SỐ</p>
+                <p>Trường Trung học Phổ thông Võ Thị Sáu- Bà Rịa- Vũng Tàu</p>
+            </div>
+
+            <!-- STEP 1: ĐĂNG NHẬP GOOGLE -->
+            <div id="step-1" class="login-step active">
+                <div class="step-info">
+                    <h3>Đăng nhập tài khoản</h3>
+                </div>
+                <button onclick="handleGoogleSignIn()" id="btn-google" class="btn-primary google-btn">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Google_Favicon_2025.svg/250px-Google_Favicon_2025.svg.png" alt="Google">
+                    Đăng nhập bằng Google
+                </button>
+            </div>
+
+            <!-- STEP 2: NHẬP MÃ Y TẾ / MÃ HỌC SINH -->
+            <div id="step-2" class="login-step">
+                <div class="step-info">
+                    <h3>Xác minh thông tin</h3>
+                </div>
+                <div class="input-group">
+                    <label for="student-code-input">MÃ HỌC SINH HOẶC MÃ Y TẾ</label>
+                    <div class="input-wrapper">
+                        <i class="fas fa-id-card input-icon"></i>
+                        <input type="text" id="student-code-input" placeholder="Ví dụ: HS12345 hoặc YT-67890">
+                    </div>
+                </div>
+                <div class="action-buttons">
+                    <button onclick="verifyStudentCode()" class="btn-primary">Tiếp tục <i class="fas fa-chevron-right"></i></button>
+                    <button onclick="goToStep(1)" class="btn-secondary"><i class="fas fa-arrow-left"></i> Quay lại</button>
+                </div>
+                <div class="helper-links">
+                    <a href="#" onclick="openRecoveryModal()"><i class="fas fa-question-circle"></i> Quên mã học sinh / mã y tế?</a>
+                </div>
+            </div>
+
+            <!-- STEP 3 & 4: RECAPTCHA & OTP EMAIL -->
+<div id="step-3" class="login-step">
+    <div class="step-info">
+        <h3>Xác thực bảo mật</h3>
+        <p>Chúng tôi đã gửi một mã xác minh OTP đến địa chỉ email: <strong id="display-email">...</strong></p>
+    </div>
+    
+    <!-- Recaptcha Widget Container -->
+    <div id="recaptcha-container" class="recaptcha-box"></div>
+
+    <div class="input-group otp-group">
+        <label for="otp-email-input">MÃ XÁC MINH OTP (6 CHỮ SỐ)</label>
+        <input type="text" id="otp-email-input" maxlength="6" placeholder="0 0 0 0 0 0" class="otp-input" style="text-align: center; font-size: 1.5rem; letter-spacing: 4px; font-weight: bold;">
+    </div>
+
+    <button onclick="verifyEmailOTP()" class="btn-primary" style="width: 100%;">Hoàn tất liên kết</button>
+    
+    <!-- NÚT GỬI LẠI EMAIL OTP MỚI THÊM -->
+    <button id="btn-resend-email" onclick="triggerEmailResend()" class="btn-secondary" style="margin-top: 10px; width: 100%; font-size: 0.9rem;" disabled>Gửi lại mã OTP (120s)</button>
+    
+    <button onclick="goToStep(2)" class="btn-secondary" style="margin-top: 10px; width: 100%;"><i class="fas fa-arrow-left"></i> Quay lại</button>
+         </div>
+        </div>
+    </div>
+
+    <!-- MODAL KHÔI PHỤC MÃ HỌC SINH / MÃ Y TẾ -->
+    <div id="recovery-modal" class="modal-overlay">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeRecoveryModal()">&times;</span>
+            <div class="tabs-header">
+                <button class="tab-link active" onclick="switchRecoveryTab('vnedu')">Ứng dụng VnEdu</button>
+                <button class="tab-link" onclick="switchRecoveryTab('auto')">Tra cứu qua SMS OTP</button>
+            </div>
+
+            <!-- TAB 1: VNEDU INSTRUCTIONS -->
+            <div id="tab-vnedu" class="tab-panel active">
+                <h4><i class="fas fa-mobile-alt"></i> Cách lấy mã trên VnEdu Connect</h4>
+                <ul class="guide-steps">
+<li>
+    <span class="step-num">1</span>
+    <div class="step-content">
+        <span class="step-text">Truy cập vào ứng dụng <strong>vnEdu Connect</strong> trên điện thoại.</span>
+        <img src="https://play-lh.googleusercontent.com/OtBchnI7u3ceDllphpnxaySVCGT1MpALptJf3zPJ7v0PxjvTptE42AYqubtJVurKionTMWLJZ5cSksM0BGQE=w600-h300-pc0xffffff-pd"
+             alt="Ảnh minh họa bước 1"
+             class="tutorial-img">
+    </div>
+</li>
+
+<li>
+    <span class="step-num">2</span>
+    <div class="step-content">
+        <span class="step-text">Tại giao diện chính, nhấn chọn mục <strong>Xem chi tiết</strong>.</span>
+        <img src="https://res.cloudinary.com/dsnlbzjby/image/upload/v1783222770/1783222739499_2087895180645227195_4824036943422066608_53ccf35b97780914fe9b28d36aaeef22_noiqs3.jpg"
+             alt="Ảnh minh họa bước 2"
+             class="tutorial-img">
+    </div>
+</li>
+
+<li>
+    <span class="step-num">3</span>
+    <div class="step-content">
+        <span class="step-text">Tìm và nhấn vào biểu tượng nằm cạnh tên học sinh.</span>
+        <img src="https://res.cloudinary.com/dsnlbzjby/image/upload/v1783222879/1783222855462_2087895180645227195_4824036943422066608_3df64bf813aa11219d8b543b0c6f004f_cwkdss.jpg"
+             alt="Ảnh minh họa bước 3"
+             class="tutorial-img">
+    </div>
+</li>
+
+<li>
+    <span class="step-num">4</span>
+    <div class="step-content">
+        <span class="step-text">Sao chép hoặc ghi nhớ <strong>Mã học sinh</strong> hiển thị tại đó và quay lại trang đăng nhập.</span>
+    </div>
+</li>
+                </ul>
+            </div>
+
+            <!-- TAB 2: AUTOMATED LOOKUP VIA SMS -->
+            <div id="tab-auto" class="tab-panel">
+                <div id="sms-lookup-step-1">
+                    <h4>Tra cứu thông tin</h4>
+                    <div class="input-group">
+                        <label>HỌ VÀ TÊN HỌC SINH (VIẾT HOA CÓ DẤU)</label>
+                        <input type="text" id="lookup-name" placeholder="NGUYỄN VĂN A">
+                    </div>
+                    <div class="grid-2">
+                        <div class="input-group">
+                            <label>NGÀY SINH</label>
+                            <input type="date" id="lookup-dob">
+                        </div>
+                        <div class="input-group">
+                            <label>LỚP</label>
+                            <input type="text" id="lookup-class" placeholder="10A1">
+                        </div>
+                    </div>
+                    <button onclick="lookupStudentProfile()" class="btn-primary" style="width: 100%; margin-top: 10px;">Tìm kiếm thông tin</button>
+                </div>
+
+                <div id="sms-lookup-step-2" style="display: none;">
+                    <h4>Chọn số điện thoại nhận OTP</h4>
+                    <p class="sms-charge-notice">Lưu ý: Hệ thống sử dụng dịch vụ SMS có phí, chi phí tin nhắn sẽ được trừ trực tiếp vào tài khoản thuê bao người nhận khi nhận tin.</p>
+                    
+                    <div class="phone-options">
+                        <label class="phone-option-card" id="option-student-phone-container" style="display:none;">
+                            <input type="radio" name="sms-phone-target" id="opt-student" value="student">
+                            <div class="option-details">
+                                <span class="phone-label">SĐT Học sinh</span>
+                                <span class="phone-masked" id="lbl-student-phone">090***123</span>
+                            </div>
+                        </label>
+                        <label class="phone-option-card" id="option-parent-phone-container" style="display:none;">
+                            <input type="radio" name="sms-phone-target" id="opt-parent" value="parent">
+                            <div class="option-details">
+                                <span class="phone-label">SĐT Phụ huynh</span>
+                                <span class="phone-masked" id="lbl-parent-phone">091***456</span>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div id="sms-recaptcha" class="recaptcha-box"></div>
+
+                    <button onclick="sendSMSOTP()" class="btn-primary" style="width:100%; margin-top:15px;">Gửi mã OTP qua SMS</button>
+                </div>
+
+                <div id="sms-lookup-step-3" style="display: none;">
+    <h4>Xác thực mã OTP điện thoại</h4>
+    <div class="input-group">
+        <label>NHẬP MÃ OTP SMS</label>
+        <input type="text" id="sms-otp-input" maxlength="6" placeholder="Nhập 6 số" style="text-align: center; font-size: 1.5rem; letter-spacing: 4px; font-weight: bold;">
+    </div>
+    <button onclick="verifySMSOTP()" class="btn-primary" style="width:100%;">Xác nhận mã OTP</button>
+    
+    <!-- NÚT GỬI LẠI SMS OTP MỚI THÊM -->
+    <button id="btn-resend-sms" onclick="triggerSMSResend()" class="btn-secondary" style="margin-top: 10px; width: 100%; font-size: 0.9rem;" disabled>Gửi lại mã OTP (120s)</button>
+</div>
+
+                <div id="sms-lookup-step-4" style="display: none;">
+                    <div class="success-banner">
+                        <i class="fas fa-check-circle"></i>
+                        <h4>Xác thực thành công!</h4>
+                    </div>
+                    <div class="info-results">
+                        <p>Học sinh: <strong id="res-name">...</strong></p>
+                        <p>Lớp: <strong id="res-class">...</strong></p>
+                        <p>Mã học sinh: <strong id="res-stcode" class="highlight-code">...</strong></p>
+                        <p>Mã y tế: <strong id="res-ytcode" class="highlight-code">...</strong></p>
+                    </div>
+                    <button onclick="autoLinkAndLogin()" class="btn-primary" style="width: 100%; margin-top: 15px;">Liên kết tài khoản & Đăng nhập ngay</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="assets/config.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="assets/js/crypto.js"></script>
+    <script src="assets/js/login.js"></script>
+    <script src="assets/email-service.js"></script>
+</body>
+</html>

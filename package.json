@@ -1,0 +1,16 @@
+{
+  "name": "yteso-vts",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check netlify/functions/lookup.js",
+    "lint": "node --check server.js && node --check netlify/functions/lookup.js"
+  },
+  "dependencies": {
+    "crypto-js": "^4.2.0",
+    "express": "^5.3.0",
+    "firebase-admin": "^12.0.0"
+  }
+}

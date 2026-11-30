@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kết Quả Bài Test | Y Tế VTS</title>
+    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png">
+    <link rel="icon" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" sizes="32x32" type="image/png">
+    <!-- Thư viện chụp ảnh màn hình xuất ra File -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Thư viện giải mã Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <style>
+        body { background: #f1f5f9; }
+        
+        /* Đã ép cứng chiều rộng 550px để xuất ảnh đồng bộ trên mọi thiết bị */
+        /* Khung hiển thị linh hoạt trên màn hình */
+        #capture-area {
+            background: white;
+            padding: 40px; /* Padding lớn trên máy tính */
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            position: relative;
+            overflow: hidden;
+            border-top: 8px solid #10b981;
+            width: 100%; /* Co dãn theo màn hình */
+            max-width: 600px; /* Không rộng quá 600px trên máy tính */
+            margin: 0 auto;
+            box-sizing: border-box;
+        }
+
+        /* Tối ưu hóa khoảng cách trên điện thoại dưới 600px */
+        @media (max-width: 600px) {
+            #capture-area {
+                padding: 25px 20px; /* Thu nhỏ padding để tăng diện tích hiển thị chữ */
+                border-radius: 12px;
+            }
+            #rs-score {
+                font-size: 3rem !important; /* Điểm số vừa phải trên điện thoại */
+            }
+        }
+
+        /* Dấu mộc bản quyền mờ chìm */
+        .watermark {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) rotate(-30deg);
+            font-size: 5rem;
+            font-weight: 900;
+            color: rgba(0, 0, 0, 0.03);
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .action-btns {
+            display: flex; gap: 15px; justify-content: center; flex-wrap: wrap;
+            max-width: 550px;
+            margin: 0 auto;
+        }
+
+        /* --- ĐỊNH DẠNG VĂN BẢN ĐÃ GIẢI MÃ TỪ AI --- */
+        #rs-advice h1, #rs-advice h2, #rs-advice h3 {
+            color: #1e293b;
+            margin-top: 15px;
+            margin-bottom: 10px;
+            font-weight: bold;
+            font-family: 'Roboto', sans-serif;
+        }
+        #rs-advice h3 { font-size: 1.15rem; border-bottom: 1px dashed #e2e8f0; padding-bottom: 5px; }
+        #rs-advice p {
+            margin-bottom: 12px;
+            line-height: 1.6;
+            color: #334155;
+            font-size: 0.95rem;
+        }
+        #rs-advice ul, #rs-advice ol {
+            padding-left: 20px;
+            margin-bottom: 15px;
+        }
+        #rs-advice li {
+            margin-bottom: 8px;
+            line-height: 1.5;
+            color: #334155;
+            font-size: 0.95rem;
+        }
+        #rs-advice strong {
+            color: #0f172a;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <main style="max-width: 600px; margin: 40px auto; padding: 0 15px; box-sizing: border-box;">
+        
+        <!-- Nút quay về -->
+        <a href="test_history.html" style="text-decoration: none; color: #64748b; display: inline-block; margin-bottom: 20px; font-weight: bold;">
+            <i class="fas fa-arrow-left"></i> Quay lại lịch sử
+        </a>
+
+        <div id="loading-box" style="text-align: center; padding: 50px;">
+            <i class="fas fa-spinner fa-spin fa-3x" style="color: #3b82f6;"></i>
+            <p style="margin-top: 15px; color: #64748b;">Đang tải kết quả...</p>
+        </div>
+
+        <!-- KHUNG BỌC HIỆU ỨNG CO DÃN TRÊN MOBILE -->
+        <div id="wrapper-parent" style="width: 100%; display: flex; justify-content: center; overflow: visible;">
+            
+<!-- VÙNG SẼ ĐƯỢC CHỤP ẢNH TẢI VỀ (Ép tỷ lệ A4 chuẩn) -->
+<div id="capture-area" style="display: none; background: #ffffff; padding: 45px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); position: relative; overflow: hidden; border: 1px solid #e2e8f0; width: 100%; max-width: 800px; margin: 0 auto; box-sizing: border-box;">
+    
+    <!-- Watermark nền mờ bản quyền -->
+    <div class="watermark" style="position: absolute; top: 55%; left: 50%; transform: translate(-50%, -50%) rotate(-30deg); font-size: 6rem; font-weight: 900; color: rgba(37, 99, 235, 0.02); white-space: nowrap; pointer-events: none; z-index: 0;">Y TẾ SỐ VTS</div>
+    
+    <!-- 1. TIÊU ĐỀ ĐẦU TRANG (Header góc trái lồng ghép Logo) -->
+    <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 20px; position: relative; z-index: 1;">
+        <img src="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" width="65" height="65" style="border-radius: 12px; object-fit: cover; border: 2px solid #3b82f6;" crossorigin="anonymous">
+        <div style="text-align: left;">
+            <div style="font-size: 1rem; font-weight: 800; color: #1e293b; text-transform: uppercase; letter-spacing: 0.5px;">TRƯỜNG THPT VÕ THỊ SÁU-BÀ RỊA VŨNG TÀU</div>
+            <div style="font-size: 0.9rem; font-weight: 700; color: #2563eb; letter-spacing: 2px; text-transform: uppercase; margin-top: 2px;">PHÒNG Y TẾ</div>
+        </div>
+    </div>
+
+    <!-- 2. ĐƯỜNG KẺ GRADIENT TRANG TRÍ -->
+    <div style="width: 100%; height: 4px; background: linear-gradient(90deg, #0ea5e9, #2563eb, #d946ef); border-radius: 2px; margin-bottom: 35px; position: relative; z-index: 1;"></div>
+    
+    <!-- 3. TIÊU ĐỀ CHÍNH CỦA PHIẾU -->
+    <div style="text-align: center; margin-bottom: 35px; position: relative; z-index: 1;">
+        <h1 style="font-size: 1.65rem; font-weight: 850; color: #0f172a; text-transform: uppercase; letter-spacing: 1px; line-height: 1.4; margin: 0;">KẾT QUẢ KIỂM TRA SỨC KHỎE</h1>
+        <p style="font-size: 1.1rem; color: #475569; font-weight: 600; margin-top: 5px; text-transform: uppercase; letter-spacing: 0.5px;">Qua bài đánh giá trực tuyến</p>
+    </div>
+
+    <!-- 4. THÔNG TIN HỌC SINH & BÀI TEST -->
+    <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 25px; position: relative; z-index: 1; text-align: left;">
+        
+        <!-- Thẻ 1: Thông tin Học sinh -->
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 15px 20px; border-radius: 14px; display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <div style="font-size: 0.75rem; font-weight: bold; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px;"><i class="fas fa-user-graduate"></i> Thông tin học sinh</div>
+                <div id="rs-student-name" style="font-size: 1.2rem; font-weight: bold; color: #0f172a;">--</div>
+            </div>
+            <div style="font-size: 0.95rem; color: #475569; font-weight: 500; background: #e0e7ff; color: #2563eb; padding: 4px 12px; border-radius: 20px;">Lớp: <strong id="rs-class">--</strong></div>
+        </div>
+
+        <!-- Thẻ 2: Thông tin Bài đánh giá -->
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 15px 20px; border-radius: 14px; display: flex; flex-direction: column; gap: 4px;">
+            <div style="font-size: 0.75rem; font-weight: bold; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px;"><i class="fas fa-file-alt"></i> Thông tin bài đánh giá</div>
+            <div id="rs-test-title" style="font-size: 1.05rem; font-weight: bold; color: #0f172a; line-height: 1.4;">--</div>
+            <div style="font-size: 0.8rem; color: #64748b; display: flex; gap: 20px; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 4px;">
+                <span>Mã bài làm: <strong id="rs-test-id" style="color: #1e293b;">--</strong></span>
+                <span>Mã lượt làm bài: <strong id="rs-attempt" style="color: #6366f1;">--</strong></span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 5. KẾT QUẢ ĐIỂM SỐ & PHÂN LOẠI (Widget Trung Tâm) -->
+    <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 2px solid #10b981; border-radius: 20px; padding: 22px 30px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.05); position: relative; z-index: 2;">
+        <div style="text-align: center; flex-shrink: 0; width: 140px;">
+            <div style="font-size: 0.8rem; font-weight: bold; color: #047857; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 3px;">TỔNG ĐIỂM</div>
+            <div id="rs-score" style="font-size: 3.5rem; font-weight: 900; color: #10b981; line-height: 1; font-family: Arial, sans-serif;">0</div>
+        </div>
+        <div style="width: 2px; height: 65px; background: #bbf7d0;"></div>
+        <div style="flex-grow: 1; padding-left: 30px; text-align: left;">
+            <div style="font-size: 0.8rem; font-weight: bold; color: #047857; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 3px;">KẾT LUẬN SƠ BỘ</div>
+            <div id="rs-result-title" style="font-size: 1.25rem; font-weight: bold; color: #1e293b; line-height: 1.4;">--</div>
+        </div>
+    </div>
+
+    <!-- 6. PHÂN TÍCH CHUYÊN SÂU & LỜI KHUYÊN AI -->
+    <div style="background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border: 1px solid #bfdbfe; border-left: 6px solid #3b82f6; border-radius: 18px; padding: 25px; text-align: left; position: relative; z-index: 1;">
+        <div style="font-size: 0.9rem; font-weight: bold; color: #1d4ed8; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 15px; display: flex; align-items: center; gap: 8px;"><i class="fas fa-robot"></i> PHÂN TÍCH CHUYÊN SÂU & LỜI KHUYÊN</div>
+        
+        <div id="ai-loading-box" style="display: flex; align-items: center; gap: 10px; color: #475569; font-size: 0.95rem;">
+            <i class="fas fa-circle-notch fa-spin" style="color: #3b82f6;"></i>
+            <span>Trí tuệ nhân tạo VTS đang đọc đáp án và phân tích lời khuyên...</span>
+        </div>
+        
+        <div id="rs-advice" style="display: none; line-height: 1.6; color: #1e293b; font-size: 0.95rem;"></div>
+        
+        <!-- Dòng chú thích in nghiêng chân trang AI -->
+        <div style="margin-top: 20px; font-size: 0.75rem; color: #64748b; font-style: italic; border-top: 1px dashed #bfdbfe; padding-top: 10px; line-height: 1.4;">
+            * Nội dung phân tích và lời khuyên trên được tạo tự động bởi trí tuệ nhân tạo cá nhân hóa, vui lòng tham khảo dưới sự hướng dẫn chuyên môn của cán bộ y tế trường học.
+        </div>
+    </div>
+
+    <!-- 7. THỜI GIAN HOÀN THÀNH & THÔNG TIN HỆ THỐNG -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 35px; font-size: 0.8rem; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 15px; position: relative; z-index: 1;">
+        <span>Ngày hoàn thành bài đánh giá: <strong id="rs-time" style="color: #475569;">--</strong></span>
+        <span style="font-style: italic; font-weight: 500;">Xuất tự động từ Hệ thống Y tế số</span>
+    </div>
+
+</div>
+ </div>
+
+        <!-- CÁC NÚT TÍNH NĂNG CHIA SẺ -->
+        <div id="action-tools" class="action-btns" style="display: none; margin-top: 20px;">
+            <button onclick="downloadImage()" class="btn btn-success" style="padding: 15px 25px; font-size: 1rem; border-radius: 12px; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);">
+                <i class="fas fa-download"></i> Tải Hình Ảnh (Lưu Máy)
+            </button>
+            <button onclick="copyLink()" class="btn btn-primary" style="padding: 15px 25px; font-size: 1rem; border-radius: 12px;">
+                <i class="fas fa-link"></i> Copy Link
+            </button>
+        </div>
+
+    </main>
+
+    <!-- FIREBASE SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="../assets/config.js"></script>
+	<script src="../assets/js/crypto.js"></script>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const resultId = urlParams.get('id');
+
+        let isGenerating = false; 
+
+        if(!resultId) {
+            alert("Lỗi: Không tìm thấy đường dẫn kết quả!");
+            window.location.href = "test_history.html";
+        } else {
+            loadResultDataLive();
+        }
+
+
+        function loadResultDataLive() {
+            db.collection('yt_test_results').doc(resultId).onSnapshot((doc) => {
+    if(!doc.exists) {
+        document.getElementById('loading-box').innerHTML = "<i class='fas fa-exclamation-triangle fa-3x' style='color:#ef4444;'></i><p>Kết quả này không tồn tại hoặc đã bị xóa!</p>";
+        return;
+    }
+
+                const data = doc.data();
+
+                // Đổ dữ liệu cơ bản
+		document.getElementById('rs-test-id').innerText = data.testId || "--";
+                document.getElementById('rs-test-title').innerText = data.testTitle;
+                document.getElementById('rs-student-name').innerText = data.studentName;
+                document.getElementById('rs-class').innerText = data.studentClass;
+                document.getElementById('rs-attempt').innerText = "#" + doc.id.substring(0, 8).toUpperCase();
+                document.getElementById('rs-score').innerText = data.score;
+                document.getElementById('rs-result-title').innerText = data.resultTitle;
+                document.getElementById('rs-time').innerText = data.timestamp ? data.timestamp.toDate().toLocaleString('vi-VN') : "N/A";
+
+                // XỬ LÝ PHẦN AI ADVICE
+                const aiLoadingBox = document.getElementById('ai-loading-box');
+                const adviceText = document.getElementById('rs-advice');
+
+                if (data.aiAdvice === "pending") {
+                    aiLoadingBox.style.display = "flex";
+                    adviceText.style.display = "none";
+                    if (!isGenerating) {
+                        triggerAIEngine(doc.id, data);
+                    }
+                } else {
+                    aiLoadingBox.style.display = "none";
+                    adviceText.style.display = "block";
+                    const rawAdvice = data.aiAdvice || data.systemAdvice || data.advice || "Không có lời khuyên cụ thể.";
+                    adviceText.innerHTML = marked.parse(rawAdvice);
+                }
+
+                // Tắt màn hình loading tổng, hiện thẻ kết quả
+                document.getElementById('loading-box').style.display = "none";
+                document.getElementById('capture-area').style.display = "block";
+                document.getElementById('action-tools').style.display = "flex";
+                
+                // Kích hoạt đo đạc màn hình ngay khi dữ liệu được đổ xong
+
+            }, (error) => {
+                alert("Lỗi tải dữ liệu. Vui lòng kiểm tra lại quyền truy cập hoặc đăng nhập.");
+                console.error(error);
+            });
+        }
+
+        // HÀM GỌI AI TRỰC TIẾP LÊN CLOUDFLARE WORKER CỦA BẠN
+        async function triggerAIEngine(docId, data) {
+            isGenerating = true;
+            try {
+                const prompt = `
+                    Bạn là một chuyên gia tâm lý và cán bộ y tế học đường, tên là VTS Health AI.
+                    Hãy phân tích và đưa ra lời khuyên cá nhân hóa cho học sinh dựa trên kết quả bài khảo sát sau:
+                    - Tên bài khảo sát: "${data.testTitle}"
+                    - Tổng điểm: ${data.score}
+                    - Kết luận sơ bộ từ hệ thống: "${data.resultTitle}"
+                    Dưới đây là chi tiết các câu trả lời của học sinh:
+                    ${data.answerDetails ? data.answerDetails.join('\n') : 'Không có chi tiết'}
+                    
+                    Yêu cầu:
+                    1. Xưng hô thân thiện (VD: "Chào bạn, chào em, ...").
+                    2. Phân tích ngắn gọn tại sao em lại có kết quả này dựa trên các đáp án đã chọn.
+                    3. Đưa ra 2-3 lời khuyên cụ thể, tích cực, dễ áp dụng.
+                    4. Viết khoảng 150-200 từ, văn phong ấm áp, động viên.
+					5. Viết thêm dòng lưu ý: Đây là bài trắc nghiệm tầm soát, không thay thế cho chẩn đoán y khoa
+                `;
+
+                const AI_SERVER_URL = "https://vts-health-ai.yte-thptvothisaubrvt.workers.dev";
+                
+                const response = await fetch(AI_SERVER_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }]
+                    })
+                });
+
+                if (!response.ok) throw new Error("Mất kết nối với máy chủ AI.");
+
+                const aiResult = await response.json();
+                
+                if (aiResult.error) {
+                    throw new Error(aiResult.error.message);
+                }
+
+                let aiResponseText = "";
+                
+                if (aiResult.text) {
+                    aiResponseText = aiResult.text;
+                } else if (aiResult.candidates && aiResult.candidates[0] && aiResult.candidates[0].content) {
+                    aiResponseText = aiResult.candidates[0].content.parts[0].text;
+                } else if (aiResult.choices && aiResult.choices[0] && aiResult.choices[0].message) {
+                    aiResponseText = aiResult.choices[0].message.content;
+                } else {
+                    throw new Error("Không nhận diện được định dạng trả về của AI.");
+                }
+
+                await db.collection('yt_test_results').doc(docId).update({
+                    aiAdvice: aiResponseText
+                });
+
+            } catch (error) {
+                console.error("Lỗi xử lý AI: ", error);
+                await db.collection('yt_test_results').doc(docId).update({
+                    aiAdvice: `[LỖI PHÂN TÍCH] - Hệ thống gặp sự cố kết nối với AI. Lời khuyên tạm thời từ hệ thống: ${data.systemAdvice || "Vui lòng liên hệ cán bộ y tế."}`
+                }).catch(e => console.error("Lỗi cập nhật ngược: ", e));
+            } finally {
+                isGenerating = false;
+            }
+        }
+
+        // TÍNH NĂNG TẢI ẢNH (Bảo toàn tuyệt đối kích thước xuất ra trên mọi thiết bị)
+function downloadImage() {
+    const captureDiv = document.getElementById('capture-area');
+    const btn = document.querySelector('button[onclick="downloadImage()"]');
+    
+    if (document.getElementById('ai-loading-box').style.display === "flex") {
+        alert("Vui lòng chờ trí tuệ nhân tạo VTS hoàn thành phân tích trước khi tải ảnh nhé!");
+        return;
+    }
+
+    let originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang xuất ảnh...';
+    btn.disabled = true;
+    
+    // 👉 1. LƯU LẠI KÍCH THƯỚC TRÊN MÀN HÌNH ĐIỆN THOẠI
+    const originalWidth = captureDiv.style.width;
+    const originalMaxWidth = captureDiv.style.maxWidth;
+    const originalPadding = captureDiv.style.padding;
+    const originalBorder = captureDiv.style.border;
+
+    // 👉 2. KHÓA CỨNG CHIỀU RỘNG CHUẨN A4 (794px), GIẢI PHÓNG CHIỀU CAO (AUTO) ĐỂ KHÔNG MẤT CHỮ
+    captureDiv.style.width = '794px';
+    captureDiv.style.maxWidth = '794px';
+    captureDiv.style.padding = '40px';
+    captureDiv.style.border = 'none'; // Ẩn viền khi xuất ảnh
+
+    setTimeout(() => {
+        html2canvas(captureDiv, { 
+            scale: 2, // Đảm bảo ảnh xuất ra có độ nét cực cao khi Zoom
+            useCORS: true, 
+            allowTaint: true,
+            backgroundColor: "#ffffff" 
+        }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = `Phieu_Ket_Qua_Danh_Gia_VTS_${document.getElementById('rs-attempt').innerText}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            
+            // 👉 3. KHÔI PHỤC LẠI GIAO DIỆN TRÊN ĐIỆN THOẠI
+            captureDiv.style.width = originalWidth;
+            captureDiv.style.maxWidth = originalMaxWidth;
+            captureDiv.style.padding = originalPadding;
+            captureDiv.style.border = originalBorder;
+            
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }).catch(err => {
+            alert("Có lỗi trong quá trình xuất ảnh: " + err.message);
+            console.error(err);
+            
+            captureDiv.style.width = originalWidth;
+            captureDiv.style.maxWidth = originalMaxWidth;
+            captureDiv.style.padding = originalPadding;
+            captureDiv.style.border = originalBorder;
+            
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        });
+    }, 1000); 
+}
+        function copyLink() {
+            const link = window.location.href;
+            navigator.clipboard.writeText(link).then(() => {
+                alert("Đã copy link!");
+            });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tra cứu Mã Định Danh Y Tế - THPT Võ Thị Sáu</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png">
+    <link rel="icon" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" sizes="32x32" type="image/png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+
+    <style>
+        :root {
+            --brand-primary: #026aa7;
+            --brand-primary-hover: #055a8c;
+            --brand-accent: #ea580c;
+            --brand-accent-hover: #c2410c;
+            --bg-page: #f4f5f7;
+            --surface-card: #ffffff;
+            --text-main: #172b4d;
+            --text-sub: #5e6c84;
+            --border-color: #dfe1e6;
+            --border-focus: #4c9aff;
+            --radius-md: 10px;
+            --radius-lg: 14px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: var(--bg-page);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px 16px;
+        }
+
+        .portal-wrapper {
+            width: 100%;
+            max-width: 480px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .top-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 4px;
+        }
+
+        .back-home {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-decoration: none;
+            color: var(--text-sub);
+            font-size: 0.88rem;
+            font-weight: 500;
+            transition: color 0.15s ease;
+        }
+        .back-home:hover {
+            color: var(--brand-primary);
+        }
+
+        .system-tag {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--brand-primary);
+            background: #deebff;
+            padding: 4px 10px;
+            border-radius: 6px;
+            letter-spacing: 0.3px;
+        }
+
+        /* Thẻ nội dung chính */
+        .lookup-card {
+            background: var(--surface-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 32px 28px;
+            box-shadow: 0 4px 12px rgba(9, 30, 66, 0.06);
+        }
+
+        .header-section {
+            text-align: center;
+            margin-bottom: 24px;
+            border-bottom: 1px solid #ebecf0;
+            padding-bottom: 20px;
+        }
+
+        .logo-wrap {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .logo-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 12px;
+            border: 1px solid #ebecf0;
+        }
+
+        .header-section h2 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 6px;
+            letter-spacing: -0.2px;
+        }
+
+        .header-section p {
+            color: var(--text-sub);
+            font-size: 0.85rem;
+            line-height: 1.4;
+        }
+
+        /* Stepper đơn giản, dạng Text + Line tinh gọn */
+        .stepper-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 22px;
+            padding: 0 2px;
+        }
+        .step-label {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--text-sub);
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        .step-indicator {
+            display: flex;
+            gap: 6px;
+        }
+        .step-pill {
+            width: 24px;
+            height: 4px;
+            background: #ebecf0;
+            border-radius: 2px;
+            transition: background 0.2s ease;
+        }
+        .step-pill.active {
+            background: var(--brand-primary);
+        }
+
+        /* Form elements */
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #344563;
+        }
+
+        .input-control {
+            width: 100%;
+            height: 42px;
+            padding: 0 12px;
+            border: 1.5px solid var(--border-color);
+            border-radius: var(--radius-md);
+            font-size: 0.92rem;
+            color: var(--text-main);
+            background: #fafbfc;
+            outline: none;
+            transition: all 0.15s ease;
+        }
+        .input-control:focus {
+            background: #ffffff;
+            border-color: var(--border-focus);
+            box-shadow: 0 0 0 3px rgba(76, 154, 255, 0.2);
+        }
+
+        .input-hint {
+            font-size: 0.75rem;
+            color: var(--text-sub);
+            margin-top: 5px;
+            display: block;
+            line-height: 1.3;
+        }
+
+        .recaptcha-wrapper {
+            margin: 18px 0;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* Nút bấm tiêu chuẩn */
+        .btn-primary {
+            width: 100%;
+            height: 42px;
+            background-color: var(--brand-primary);
+            color: #ffffff;
+            border: none;
+            border-radius: var(--radius-md);
+            font-size: 0.92rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: background-color 0.15s ease;
+        }
+        .btn-primary:hover:not(:disabled) {
+            background-color: var(--brand-primary-hover);
+        }
+        .btn-primary:disabled {
+            background-color: #a5b2c6;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            width: 100%;
+            height: 38px;
+            background-color: transparent;
+            color: var(--text-sub);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+        }
+        .btn-secondary:hover {
+            background-color: #ebecf0;
+            color: var(--text-main);
+        }
+
+        /* Gợi ý danh sách học sinh trùng lặp */
+        .candidate-item {
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 12px 14px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fafbfc;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .candidate-item:hover {
+            border-color: var(--brand-primary);
+            background: #ffffff;
+            box-shadow: 0 2px 6px rgba(9, 30, 66, 0.08);
+        }
+
+        /* Khung thông báo xác minh hồ sơ */
+        .info-panel {
+            background: #f4f5f7;
+            border-left: 3px solid var(--brand-accent);
+            padding: 10px 14px;
+            border-radius: 4px;
+            margin-bottom: 18px;
+        }
+        .info-panel-title {
+            font-size: 0.75rem;
+            color: var(--text-sub);
+            margin-bottom: 2px;
+        }
+        .info-panel-body {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        /* Hộp Kết Quả (Result Box) chuyên nghiệp */
+        .result-card {
+            background: #091e42;
+            border-radius: var(--radius-md);
+            padding: 20px;
+            color: #ffffff;
+            margin-bottom: 16px;
+        }
+        .result-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #36b37e;
+            background: rgba(54, 179, 126, 0.15);
+            padding: 3px 8px;
+            border-radius: 4px;
+            margin-bottom: 14px;
+            text-transform: uppercase;
+        }
+        .result-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 0.88rem;
+        }
+        .result-row:last-child {
+            border-bottom: none;
+        }
+        .result-label {
+            color: #97a0af;
+        }
+        .result-val {
+            font-weight: 600;
+            color: #ffffff;
+        }
+        .result-val.highlight {
+            color: #ffab00;
+            font-size: 1.05rem;
+            font-family: monospace;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        /* Hộp khóa tài khoản (Rate Limit) */
+        .lockout-alert {
+            text-align: center;
+            padding: 10px 0;
+        }
+        .lockout-icon {
+            font-size: 2.2rem;
+            color: #de350b;
+            margin-bottom: 12px;
+        }
+        .lockout-desc {
+            font-size: 0.88rem;
+            color: var(--text-sub);
+            line-height: 1.5;
+            margin-bottom: 16px;
+        }
+        .lockout-support {
+            background: #fff0b3;
+            border: 1px solid #ffe380;
+            border-radius: var(--radius-md);
+            padding: 12px 14px;
+            font-size: 0.82rem;
+            color: #172b4d;
+            text-align: left;
+            line-height: 1.5;
+        }
+
+        /* Footer chuẩn chỉnh, nằm đồng bộ với Wrapper */
+        .portal-footer {
+            text-align: center;
+            padding: 12px 16px;
+            font-size: 0.82rem;
+            color: var(--text-sub);
+            border-top: 1px solid var(--border-color);
+            margin-top: 4px;
+        }
+        .portal-footer a {
+            color: var(--brand-primary);
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .portal-footer a:hover {
+            text-decoration: underline;
+        }
+
+        .shake {
+            animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes shake {
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            40%, 60% { transform: translate3d(-3px, 0, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="portal-wrapper">
+        <div class="top-nav">
+            <a href="../index.html" class="back-home"><i class="fas fa-arrow-left"></i> Trang chủ</a>
+            <span class="system-tag">Hệ Thống Y Tế Số</span>
+        </div>
+
+        <div class="lookup-card" id="main-card">
+            <div class="header-section">
+                <div class="logo-wrap">
+                    <img src="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" alt="Logo THPT Võ Thị Sáu">
+                </div>
+                <h2>Tra Cứu</h2>
+                <p>Xác thực danh tính học sinh để lấy Mã Y Tế & Mã Học Sinh</p>
+            </div>
+
+            <!-- Stepper tinh gọn -->
+            <div class="stepper-bar" id="stepper-box">
+                <span class="step-label" id="step-name-display">Bước 1: Tìm kiếm</span>
+                <div class="step-indicator">
+                    <div class="step-pill active" id="pill-1"></div>
+                    <div class="step-pill" id="pill-2"></div>
+                    <div class="step-pill" id="pill-3"></div>
+                </div>
+            </div>
+
+            <!-- ================= BƯỚC 1: HỌ TÊN + LỚP + RECAPTCHA ================= -->
+            <div id="step-1-container">
+                <div class="form-group">
+                    <label for="input-fullname">Họ và tên học sinh</label>
+                    <input type="text" id="input-fullname" class="input-control" placeholder="Ví dụ: Nguyễn Văn An" autocomplete="off">
+                    <span class="input-hint">Nhập đầy đủ họ và tên có dấu tiếng Việt.</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="input-class">Lớp học</label>
+                    <input type="text" id="input-class" class="input-control" placeholder="Ví dụ: 10A1, 11A3, 12A4" autocomplete="off" maxlength="6">
+                    <span class="input-hint">Định dạng số khối và lớp (viết liền nhau).</span>
+                </div>
+
+                <div class="recaptcha-wrapper">
+                    <div class="g-recaptcha" data-sitekey="6Ld6ahEuAAAAALacPWhowOxIkHJcIa_q-NAsBzSP"></div>
+                </div>
+
+                <button class="btn-primary" id="btn-step-1" onclick="handleStep1Search()">
+                    <i class="fas fa-search"></i> Kiểm tra
+                </button>
+            </div>
+
+            <!-- ================= BƯỚC 2: CHỌN DANH TÍNH (NẾU TRÙNG TÊN) ================= -->
+            <div id="step-2-container" style="display: none;">
+                <p style="font-size: 0.85rem; color: var(--text-sub); margin-bottom: 12px;">
+                    Tìm thấy <strong id="candidate-count" style="color: var(--brand-primary);">0</strong> học sinh có thông tin tương ứng. Vui lòng chọn đúng tài khoản của bạn:
+                </p>
+                <div id="candidates-list" style="max-height: 220px; overflow-y: auto; margin-bottom: 12px;"></div>
+                <button class="btn-secondary" onclick="backToStep(1)"><i class="fas fa-arrow-left"></i> Nhập lại thông tin</button>
+            </div>
+
+            <!-- ================= BƯỚC 3: XÁC THỰC MẬT (NGÀY SINH + PHƯỜNG/XÃ) ================= -->
+            <div id="step-3-container" style="display: none;">
+                <div class="info-panel">
+                    <div class="info-panel-title">Hồ sơ đang xác minh:</div>
+                    <div class="info-panel-body" id="verifying-info-display">--</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="verify-dob">Ngày tháng năm sinh</label>
+                    <input type="date" id="verify-dob" class="input-control">
+                    <span class="input-hint">Chọn đúng ngày/tháng/năm sinh.</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="verify-ward">Phường / Xã </label>
+                    <input type="text" id="verify-ward" class="input-control" placeholder="Ví dụ: Xã Đất Đỏ, Phường Phước Hưng..." autocomplete="off">
+                    <span class="input-hint">Nhập đúng tên Phường/Xã.</span>
+                </div>
+
+                <button class="btn-primary" id="btn-verify-secret" onclick="handleStep3Verify()">
+                    <i class="fas fa-check-circle"></i> Xác thực
+                </button>
+                <button class="btn-secondary" onclick="backToStep(1)">Hủy bỏ</button>
+            </div>
+
+            <!-- ================= BƯỚC 4: KẾT QUẢ ================= -->
+            <div id="step-4-container" style="display: none;">
+                <div class="result-card">
+                    <div class="result-badge"><i class="fas fa-shield-alt"></i> Xác thực hoàn tất</div>
+                    <div class="result-row">
+                        <span class="result-label">Họ và tên:</span>
+                        <span class="result-val" id="res-name">--</span>
+                    </div>
+                    <div class="result-row">
+                        <span class="result-label">Lớp:</span>
+                        <span class="result-val" id="res-class">--</span>
+                    </div>
+                    <div class="result-row">
+                        <span class="result-label">Mã Học Sinh:</span>
+                        <span class="result-val highlight" id="res-student-code">--</span>
+                    </div>
+                    <div class="result-row">
+                        <span class="result-label">Mã Y Tế:</span>
+                        <span class="result-val highlight" style="color: #4c9aff;" id="res-medical-id">--</span>
+                    </div>
+                </div>
+
+                <a href="https://yteso-thptvothisaubrvt.netlify.app/student" target="_blank" class="btn-primary" style="text-decoration:none; margin-bottom: 8px;">
+                    <i class="fas fa-sign-in-alt"></i> Đến Cổng Học Sinh
+                </a>
+                <button class="btn-secondary" onclick="resetAllPortal()"><i class="fas fa-redo"></i> Tra cứu tài khoản khác</button>
+            </div>
+
+            <!-- ================= BƯỚC 5: MÀN HÌNH KHÓA AN NINH ================= -->
+            <div id="step-locked-container" style="display: none;">
+                <div class="lockout-alert">
+                    <div class="lockout-icon"><i class="fas fa-shield-virus"></i></div>
+                    <h3 style="font-size: 1.15rem; color: #de350b; margin-bottom: 8px;">Tạm Khóa Tính Năng Tra Cứu</h3>
+                    <p class="lockout-desc">
+                        Hệ thống phát hiện thiết bị hoặc mạng này đã thực hiện tra cứu quá <strong>3 lần trong vòng 72 giờ</strong>.
+                    </p>
+                    <div class="lockout-support">
+                        <strong><i class="fas fa-info-circle"></i> Cần hỗ trợ cấp lại mã?</strong><br>
+                        Vui lòng đến trực tiếp <strong>Phòng Y Tế Nhà Trường</strong> hoặc gửi email về:<br>
+                        <a href="mailto:yte.thptvothisaubrvt@gmail.com" style="color: var(--brand-primary); font-weight: 700;">yte.thptvothisaubrvt@gmail.com</a>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Chân trang đơn giản, tinh gọn, không lệch flex -->
+        <footer class="portal-footer">
+            Bộ phận Y tế học đường &bull; THPT Võ Thị Sáu - Bà Rịa - Vũng Tàu &bull; Hỗ trợ: <a href="mailto:yte.thptvothisaubrvt@gmail.com">yte.thptvothisaubrvt@gmail.com</a>
+        </footer>
+    </div>
+
+    <!-- Firebase SDK 8.10.0 -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="../assets/config.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="../assets/js/crypto.js"></script>
+
+    <script>
+        const RATE_LIMIT_MAX = 3;
+        const RATE_LIMIT_HOURS = 72;
+        let clientIpAddress = 'UNKNOWN_IP';
+        let matchedStudentsList = [];
+        let targetedStudentObj = null;
+
+        function removeVietnameseTones(str) {
+            if (!str) return "";
+            str = str.replace(/à|á|ạ|ả|ã|â|ầ|ấ|ậ|ẩ|ẫ|ă|ằ|ắ|ặ|ẳ|ẵ/g, "a");
+            str = str.replace(/è|é|ẹ|ẻ|ẽ|ê|ề|ế|ệ|ể|ễ/g, "e");
+            str = str.replace(/ì|í|ị|ỉ|ĩ/g, "i");
+            str = str.replace(/ò|ó|ọ|ỏ|õ|ô|ồ|ố|ộ|ổ|ỗ|ơ|ờ|ớ|ợ|ở|ỡ/g, "o");
+            str = str.replace(/ù|ú|ụ|ủ|ũ|ư|ừ|ứ|ự|ử|ữ/g, "u");
+            str = str.replace(/ỳ|ý|ỵ|ỷ|ỹ/g, "y");
+            str = str.replace(/đ/g, "d");
+            str = str.replace(/À|Á|Ạ|Ả|Ã|Â|Ầ|Ấ|Ậ|Ẩ|Ẫ|Ă|Ằ|Ắ|Ặ|Ẳ|Ẵ/g, "A");
+            str = str.replace(/È|É|Ẹ|Ẻ|Ẽ|Ê|Ề|Ế|Ệ|Ể|Ễ/g, "E");
+            str = str.replace(/Ì|Í|Ị|Ỉ|Ĩ/g, "I");
+            str = str.replace(/Ò|Ó|Ọ|Ỏ|Õ|Ô|Ồ|Ố|Ộ|Ổ|Ỗ|Ơ|Ờ|Ớ|Ợ|Ở|Ỡ/g, "O");
+            str = str.replace(/Ù|Ú|Ụ|Ủ|Ũ|Ư|Ừ|Ứ|Ự|Ử|Ữ/g, "U");
+            str = str.replace(/Ỳ|Ý|Ỵ|Ỷ|Ỹ/g, "Y");
+            str = str.replace(/Đ/g, "D");
+            return str.toLowerCase().trim();
+        }
+
+        async function fetchClientIP() {
+            try {
+                const res = await fetch('https://api64.ipify.org?format=json');
+                const data = await res.json();
+                clientIpAddress = data.ip;
+            } catch(e) {
+                clientIpAddress = 'CLIENT_' + (navigator.userAgent.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24));
+            }
+        }
+
+        async function checkRateLimit() {
+            await fetchClientIP();
+            const now = Date.now();
+            const expireThreshold = now - (RATE_LIMIT_HOURS * 60 * 60 * 1000);
+
+            let localRecords = JSON.parse(localStorage.getItem('vts_lookup_history') || '[]');
+            localRecords = localRecords.filter(t => t > expireThreshold);
+            localStorage.setItem('vts_lookup_history', JSON.stringify(localRecords));
+
+            if (localRecords.length >= RATE_LIMIT_MAX) {
+                showLockoutScreen();
+                return false;
+            }
+
+            try {
+                const ipDoc = await db.collection('yt_security_rate_limits').doc(clientIpAddress.replace(/[\.\:]/g, '_')).get();
+                if (ipDoc.exists) {
+                    const attempts = (ipDoc.data().timestamps || []).filter(t => t > expireThreshold);
+                    if (attempts.length >= RATE_LIMIT_MAX) {
+                        showLockoutScreen();
+                        return false;
+                    }
+                }
+            } catch (err) {
+                console.warn("[RateLimitCheck] Bypass:", err);
+            }
+
+            return true;
+        }
+
+        async function recordLookupAttempt() {
+            const now = Date.now();
+            let localRecords = JSON.parse(localStorage.getItem('vts_lookup_history') || '[]');
+            localRecords.push(now);
+            localStorage.setItem('vts_lookup_history', JSON.stringify(localRecords));
+
+            try {
+                const docRef = db.collection('yt_security_rate_limits').doc(clientIpAddress.replace(/[\.\:]/g, '_'));
+                await docRef.set({
+                    ip: clientIpAddress,
+                    timestamps: firebase.firestore.FieldValue.arrayUnion(now),
+                    lastAttemptAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+            } catch (e) {
+                console.warn("[RateLimitRecord] Error:", e);
+            }
+        }
+
+        function showLockoutScreen() {
+            document.getElementById('step-1-container').style.display = 'none';
+            document.getElementById('step-2-container').style.display = 'none';
+            document.getElementById('step-3-container').style.display = 'none';
+            document.getElementById('step-4-container').style.display = 'none';
+            document.getElementById('stepper-box').style.display = 'none';
+            document.getElementById('step-locked-container').style.display = 'block';
+        }
+
+        function updateStepView(step, title) {
+            document.getElementById('step-name-display').innerText = `Bước ${step}: ${title}`;
+            for (let i = 1; i <= 3; i++) {
+                const pill = document.getElementById(`pill-${i}`);
+                if (i <= step) {
+                    pill.classList.add('active');
+                } else {
+                    pill.classList.remove('active');
+                }
+            }
+        }
+
+        async function handleStep1Search() {
+            const isAllowed = await checkRateLimit();
+            if (!isAllowed) return;
+
+            const nameInput = document.getElementById('input-fullname').value.trim();
+            const classInput = document.getElementById('input-class').value.trim().toUpperCase();
+            const btn = document.getElementById('btn-step-1');
+
+            if (!nameInput) {
+                shakeCard();
+                return alert("Vui lòng nhập Họ và Tên học sinh!");
+            }
+
+            const classRegex = /^[0-9]{1,2}[A-Za-z][0-9]{1,2}$/;
+            if (!classRegex.test(classInput)) {
+                shakeCard();
+                return alert("Tên lớp không đúng định dạng. Ví dụ hợp lệ: 10A1, 11A3, 12A4.");
+            }
+
+            const recaptchaResponse = grecaptcha.getResponse();
+            if (!recaptchaResponse) {
+                shakeCard();
+                return alert("Vui lòng hoàn thành xác thực reCAPTCHA!");
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang tìm kiếm...';
+
+            try {
+                if (typeof loadMasterCryptoKey === 'function') {
+                    await loadMasterCryptoKey();
+                }
+
+                const response = await fetch('/.netlify/functions/lookup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'search',
+                        name: nameInput,
+                        className: classInput,
+                        recaptchaToken: recaptchaResponse
+                    })
+                });
+                
+                const resData = await response.json();
+                if (!response.ok) {
+                    shakeCard();
+                    grecaptcha.reset();
+                    return alert(resData.error || "Tìm kiếm thất bại!");
+                }
+                
+                matchedStudentsList = resData.candidates;
+                
+                if (matchedStudentsList.length === 0) {
+                    alert("Không tìm thấy học sinh nào khớp với Họ tên và Lớp đã cung cấp!");
+                    grecaptcha.reset();
+                    return;
+                }
+                
+                if (matchedStudentsList.length === 1) {
+                    chooseCandidate(0);
+                } else {
+                    renderCandidates(matchedStudentsList);
+                    document.getElementById('step-1-container').style.display = 'none';
+                    document.getElementById('step-2-container').style.display = 'block';
+                    updateStepView(2, "Chọn tài khoản");
+                }
+
+            } catch (err) {
+                console.error(err);
+                alert("Lỗi kết nối cơ sở dữ liệu: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-search"></i> Kiểm tra danh tính';
+            }
+        }
+
+        function renderCandidates(candidates) {
+            const listDiv = document.getElementById('candidates-list');
+            document.getElementById('candidate-count').innerText = candidates.length;
+            listDiv.innerHTML = '';
+
+            candidates.forEach((c, idx) => {
+                const maskedId = c.id.slice(0, 3) + '***';
+                listDiv.innerHTML += `
+                    <div class="candidate-item" onclick="chooseCandidate(${idx})">
+                        <div>
+                            <strong style="color:var(--text-main); font-size: 0.92rem;">${c.name}</strong>
+                            <div style="font-size:0.78rem; color:var(--text-sub); margin-top:2px;">Lớp: ${c.class} &bull; Mã bảo mật: ${maskedId}</div>
+                        </div>
+                        <span style="color:var(--brand-primary); font-weight:600; font-size:0.8rem;">Chọn <i class="fas fa-chevron-right"></i></span>
+                    </div>
+                `;
+            });
+        }
+
+        function chooseCandidate(index) {
+            targetedStudentObj = matchedStudentsList[index];
+            document.getElementById('verifying-info-display').innerText = `${targetedStudentObj.name} - Lớp ${targetedStudentObj.class}`;
+            document.getElementById('verify-dob').value = '';
+            document.getElementById('verify-ward').value = '';
+
+            document.getElementById('step-1-container').style.display = 'none';
+            document.getElementById('step-2-container').style.display = 'none';
+            document.getElementById('step-3-container').style.display = 'block';
+            updateStepView(3, "Xác thực bí mật");
+        }
+
+        async function handleStep3Verify() {
+            if (!targetedStudentObj) return;
+        
+            const inputDob = document.getElementById('verify-dob').value.trim();
+            const inputWard = document.getElementById('verify-ward').value.trim();
+            const btn = document.getElementById('btn-verify-secret');
+        
+            if (!inputDob || !inputWard) {
+                shakeCard();
+                return alert("Vui lòng điền đầy đủ Ngày tháng năm sinh và Phường/Xã!");
+            }
+        
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang xác thực...';
+        
+            try {
+                // Gửi lên Netlify Function để máy chủ tự giải mã và so khớp ngày sinh/phường xã
+                const response = await fetch('/.netlify/functions/lookup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'verify',
+                        studentId: targetedStudentObj.id,
+                        dob: inputDob,
+                        ward: inputWard
+                    })
+                });
+        
+                const resData = await response.json();
+        
+                // Ghi lại số lần thử tra cứu để chống spam (Rate Limit)
+                await recordLookupAttempt();
+        
+                if (!response.ok) {
+                    shakeCard();
+                    return alert(resData.error || "Thông tin Ngày sinh hoặc Phường/Xã không khớp!");
+                }
+        
+                // Nhận dữ liệu chính thức sau khi xác thực thành công từ server
+                document.getElementById('res-name').innerText = resData.data.name;
+                document.getElementById('res-class').innerText = resData.data.class;
+                document.getElementById('res-student-code').innerText = resData.data.studentCode || 'Chưa cập nhật';
+                document.getElementById('res-medical-id').innerText = resData.data.medicalId;
+        
+                // Chuyển sang màn hình hiển thị kết quả
+                document.getElementById('step-3-container').style.display = 'none';
+                document.getElementById('step-4-container').style.display = 'block';
+                document.getElementById('stepper-box').style.display = 'none';
+        
+            } catch (err) {
+                console.error(err);
+                shakeCard();
+                alert("Lỗi kết nối máy chủ xác thực: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-check-circle"></i> Xác thực';
+            }
+        }
+
+        function backToStep(step) {
+            if (step === 1) {
+                document.getElementById('step-2-container').style.display = 'none';
+                document.getElementById('step-3-container').style.display = 'none';
+                document.getElementById('step-4-container').style.display = 'none';
+                document.getElementById('step-1-container').style.display = 'block';
+                document.getElementById('stepper-box').style.display = 'flex';
+                updateStepView(1, "Tìm kiếm");
+                grecaptcha.reset();
+            }
+        }
+
+        function resetAllPortal() {
+            document.getElementById('input-fullname').value = '';
+            document.getElementById('input-class').value = '';
+            document.getElementById('verify-dob').value = '';
+            document.getElementById('verify-ward').value = '';
+            matchedStudentsList = [];
+            targetedStudentObj = null;
+            backToStep(1);
+        }
+
+        function shakeCard() {
+            const card = document.getElementById('main-card');
+            card.classList.add('shake');
+            setTimeout(() => card.classList.remove('shake'), 350);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            checkRateLimit();
+        });
+    </script>
+</body>
+</html>

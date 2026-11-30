@@ -1,0 +1,553 @@
+:root {
+    --primary: #0ea5e9;
+    --primary-dark: #0284c7;
+    --bg-gradient: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+    --card-bg: #ffffff;
+    --text-main: #1e293b;
+    --text-muted: #64748b;
+    --border-color: #e2e8f0;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg-gradient);
+    color: var(--text-main);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.login-wrapper {
+    width: 100%;
+    padding: 20px;
+    box-sizing: border-box;
+    display: flex;
+    justify-content: center;
+}
+
+.login-container {
+    background: var(--card-bg);
+    border-radius: 24px;
+    padding: 40px 30px;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+}
+
+.login-header {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.school-logo {
+    width: 70px;
+    height: 70px;
+    object-fit: cover;
+    border-radius: 16px;
+    margin-bottom: 15px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+}
+
+.login-header h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 800;
+    color: var(--primary-dark);
+}
+
+.login-header p {
+    margin: 5px 0 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.login-step {
+    display: none;
+}
+
+.login-step.active {
+    display: block;
+    animation: fadeIn 0.4s ease-in-out;
+}
+
+.step-info {
+    text-align: center;
+    margin-bottom: 25px;
+}
+
+.step-info h3 {
+    margin: 0 0 8px;
+    font-size: 1.15rem;
+}
+
+.step-info p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+/* Form controls */
+.input-group {
+    margin-bottom: 20px;
+}
+
+.input-group label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: bold;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-icon {
+    position: absolute;
+    left: 15px;
+    color: var(--text-muted);
+}
+
+.input-wrapper input {
+    width: 100%;
+    padding: 14px 15px 14px 45px;
+    border: 1.5px solid var(--border-color);
+    border-radius: 14px;
+    font-size: 0.95rem;
+    outline: none;
+    transition: 0.2s;
+    background: #f8fafc;
+}
+
+.input-wrapper input:focus {
+    border-color: var(--primary);
+    background: #ffffff;
+}
+
+/* Buttons */
+.btn-primary, .btn-secondary {
+    padding: 14px 20px;
+    border-radius: 14px;
+    font-size: 1rem;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.btn-primary {
+    background: var(--primary);
+    color: white;
+}
+
+.btn-primary:hover {
+    background: var(--primary-dark);
+}
+
+.btn-secondary {
+    background: #f1f5f9;
+    color: var(--text-muted);
+}
+
+.btn-secondary:hover {
+    background: #e2e8f0;
+}
+
+.google-btn {
+    width: 100%;
+    background: #ffffff;
+    border: 1.5px solid var(--border-color);
+    color: var(--text-main);
+}
+
+.google-btn img {
+    width: 20px;
+}
+
+.google-btn:hover {
+    background: #f8fafc;
+}
+
+.action-buttons {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 12px;
+    margin-top: 25px;
+}
+
+.helper-links {
+    text-align: center;
+    margin-top: 20px;
+}
+
+.helper-links a {
+    color: var(--primary);
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+/* Modal UI */
+.modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.modal-content {
+    background: #ffffff;
+    border-radius: 20px;
+    width: 100%;
+    max-width: 480px;
+    padding: 30px;
+    box-sizing: border-box;
+    position: relative;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.close-btn {
+    position: absolute;
+    top: 15px;
+    right: 20px;
+    font-size: 1.8rem;
+    cursor: pointer;
+    color: var(--text-muted);
+}
+
+.tabs-header {
+    display: flex;
+    border-bottom: 1.5px solid var(--border-color);
+    margin-bottom: 25px;
+}
+
+.tab-link {
+    flex: 1;
+    padding: 12px 10px;
+    border: none;
+    background: none;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+}
+
+.tab-link.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+}
+
+.tab-panel {
+    display: none;
+}
+
+.tab-panel.active {
+    display: block;
+}
+
+/* Guide Steps */
+.guide-steps {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.guide-steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+    margin-bottom: 20px;
+    font-size: 0.95rem;
+    line-height: 1.4;
+}
+
+.step-num {
+    background: var(--primary);
+    color: white;
+    font-weight: bold;
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.8rem;
+}
+
+/* SMS Styling */
+.grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+}
+
+.phone-options {
+    margin: 15px 0;
+}
+
+.phone-option-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    border: 1.5px solid var(--border-color);
+    border-radius: 12px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.phone-option-card:hover {
+    border-color: var(--primary);
+}
+
+.option-details {
+    display: flex;
+    flex-direction: column;
+}
+
+.phone-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: bold;
+}
+
+.phone-masked {
+    font-size: 1rem;
+    font-weight: bold;
+}
+
+.sms-charge-notice {
+    font-size: 0.75rem;
+    color: #e11d48;
+    background: #fff1f2;
+    padding: 10px;
+    border-radius: 8px;
+    margin-bottom: 15px;
+    line-height: 1.35;
+}
+
+.recaptcha-box {
+    margin: 15px auto;
+    display: flex;
+    justify-content: center;
+}
+
+.success-banner {
+    text-align: center;
+    color: #16a34a;
+    margin-bottom: 20px;
+}
+
+.success-banner i {
+    font-size: 3rem;
+    margin-bottom: 10px;
+}
+
+.info-results {
+    background: #f8fafc;
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+}
+
+.info-results p {
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+}
+
+.highlight-code {
+    font-family: monospace;
+    font-size: 1.1rem;
+    color: #2563eb;
+    background: #eff6ff;
+    padding: 2px 8px;
+    border-radius: 4px;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+/* Nâng cấp giao diện chung cho các ô nhập liệu trong biểu mẫu */
+.input-group input[type="text"],
+.input-group input[type="date"] {
+    width: 100%;
+    padding: 14px 16px;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    font-family: inherit;
+    color: #1e293b;
+    outline: none;
+    background-color: #f8fafc;
+    box-sizing: border-box;
+    transition: all 0.25s ease-in-out;
+}
+
+/* Hiệu ứng mượt mà khi người dùng nhấn chọn ô nhập */
+.input-group input[type="text"]:focus,
+.input-group input[type="date"]:focus {
+    border-color: #0ea5e9;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.1);
+}
+
+/* Định dạng riêng cho ô chọn ngày sinh (Date Picker) gọn gàng hơn */
+.input-group input[type="date"] {
+    position: relative;
+    color: #334155;
+    cursor: pointer;
+}
+
+/* Tùy biến nút chọn lịch của trình duyệt trông tối giản */
+.input-group input[type="date"]::-webkit-calendar-picker-indicator {
+    background: transparent;
+    color: transparent;
+    cursor: pointer;
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    width: auto; height: auto;
+}
+
+/* Thêm biểu tượng lịch giả lập phía bên phải ô ngày sinh */
+.input-group input[type="date"]::after {
+    content: "\f073"; /* Mã icon FontAwesome */
+    font-family: "Font Awesome 5 Free";
+    font-weight: 900;
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #64748b;
+    pointer-events: none;
+}
+/* Thiết kế nâng cấp cho ô nhập mã OTP */
+input.otp-input, 
+#sms-otp-input {
+    width: 100%;
+    max-width: 320px;
+    margin: 10px auto;
+    display: block;
+    padding: 16px 20px;
+    border: 2px solid #cbd5e1;
+    border-radius: 16px;
+    font-family: 'Courier New', Courier, monospace; /* Sử dụng font chữ đơn cách */
+    font-size: 1.8rem;
+    font-weight: 800;
+    letter-spacing: 12px; /* Tạo khoảng giãn cách đều giữa các số */
+    text-align: center;
+    color: #0ea5e9;
+    background-color: #f8fafc;
+    box-sizing: border-box;
+    outline: none;
+    transition: all 0.25s ease-in-out;
+}
+
+/* Hiệu ứng khi nhấp vào ô OTP */
+input.otp-input:focus,
+#sms-otp-input:focus {
+    border-color: #0ea5e9;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 5px rgba(14, 165, 233, 0.15);
+}
+
+/* Căn chỉnh vị trí chữ placeholder khi chưa nhập số */
+input.otp-input::placeholder,
+#sms-otp-input::placeholder {
+    color: #cbd5e1;
+    letter-spacing: 12px;
+    font-weight: 400;
+}
+/* Khắc phục lỗi đè chữ lên biểu tượng đầu ô nhập liệu */
+.input-wrapper input {
+    padding-left: 45px !important; /* Đẩy chữ lùi về phía bên phải để nhường chỗ cho biểu tượng */
+}
+
+/* Đảm bảo biểu tượng được căn giữa chuẩn xác theo chiều dọc */
+.input-wrapper .input-icon {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 5;
+    pointer-events: none;
+    color: #64748b;
+}
+/* Đảm bảo khung chứa danh sách không bị tràn */
+.guide-steps {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+}
+
+/* Cấu trúc từng dòng của danh sách */
+.guide-steps li {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 15px !important; /* Tăng khoảng cách giữa số thứ tự và nội dung */
+    margin-bottom: 25px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+/* Khung chứa nội dung (Chữ bên trái, ảnh bên phải) */
+.step-content {
+    display: flex !important;
+    flex-direction: column !important; /* Đưa ảnh xuống dưới câu hướng dẫn */
+    align-items: flex-start !important;
+    flex: 1 !important;
+    width: 100% !important;
+    gap: 8px !important; /* Khoảng cách giữa chữ và ảnh */
+}
+
+/* Phần chữ hướng dẫn */
+.step-text {
+    font-size: 0.95rem !important;
+    line-height: 1.5 !important;
+    color: #334155 !important;
+    white-space: normal !important;
+    word-break: keep-all !important; /* Tránh tự động ngắt dòng ở những từ không thích hợp */
+}
+
+/* CƯỠNG CHẾ ẢNH THU NHỎ CHUẨN KHÔNG BỊ ĐÈ MÃ */
+/* Định dạng hình ảnh hiển thị tỉ lệ 16:9 dưới câu hướng dẫn */
+.guide-steps .tutorial-img {
+    width: 100% !important;
+    max-width: 300px !important; /* Giới hạn chiều rộng ảnh để cân đối trong khung modal */
+    aspect-ratio: 16 / 9 !important; /* Cưỡng chế tỉ lệ khung hình 16:9 */
+    object-fit: cover !important; /* Giúp ảnh tự lấp đầy khung 16:9 mà không bị méo */
+    object-position: center !important; /* Căn giữa nội dung ảnh */
+    border-radius: 10px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08) !important;
+    flex-shrink: 0 !important;
+    transition: transform 0.2s ease !important;
+}
+
+/* Hiệu ứng phóng to nhẹ khi di chuột vào ảnh */
+.guide-steps .tutorial-img:hover {
+    transform: scale(1.04) !important;
+}

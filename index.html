@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Y tế số | THPT Võ Thị Sáu BRVT</title>
+    <meta name="description" content="Hệ thống Y tế số, thuộc quản lý của Phòng Y tế, Trường Trung học Phổ Thông Võ Thị Sáu- Bà Rịa- Vũng Tàu">
+    <meta name="keywords" content="Phòng Y tế">
+    <meta name="author" content="THPT Võ Thị Sáu">
+    <meta property="og:title" content="Y tế số|Trường Trung học Phổ thông Võ Thị Sáu- Bà Rịa- Vũng Tàu">
+    <meta property="og:description" content="Hệ thống Y tế số cung cấp cho Học sinh những thông tin hữu ích về sức khỏe cũng như tra cứu thông tin về hồ sơ sức khỏe của chính mình.">
+    <meta property="og:image" content="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png">
+    <link rel="icon" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" sizes="32x32" type="image/png">
+    <link rel="stylesheet" href="assets/css/index.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+
+<!-- BẮT ĐẦU: HEADER GLASSMORPHISM -->
+    <header class="glass-header">
+        <!-- TRÁI: Logo & Tiêu đề -->
+        <div class="header-left">
+            <div class="header-logo">
+                <img src="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" alt="Logo">
+            </div>
+            <div class="header-titles">
+                <div class="title-top">Trường THPT Võ Thị Sáu - Bà rịa vũng tàu</div>
+                <div class="title-bottom">PHÒNG Y TẾ</div>
+            </div>
+        </div>
+
+        <!-- PHẢI: Menu Navigation & Profile -->
+        <div class="header-right">
+            <nav class="nav-links">
+                <a href="index.html" class="active"><i class="fas fa-home"></i> Trang chủ</a>
+                <div class="nav-divider"></div>
+                <a href="zone/zone.html"><i class="fas fa-heart-pulse"></i> Sức khỏe</a>
+                <div class="nav-divider"></div>
+                <a href="home/tracuu.html"><i class="fas fa-search-plus"></i> Tra cứu</a>
+                <div class="nav-divider"></div>
+                <a href="student.html"><i class="fas fa-user-graduate"></i> Học sinh</a>
+                <div class="nav-divider"></div>
+                <a href="admin/admin.html"><i class="fas fa-user-shield"></i> Admin</a>
+            </nav>
+
+            <!-- Profile hiển thị khi đăng nhập -->
+            <div class="user-profile" id="top-user-profile" style="display: none;">
+                <img src="https://cdn-icons-png.flaticon.com/512/149/149071.png" id="top-user-avatar" alt="Avatar">
+                <span class="user-name" id="top-user-name">Đang tải...</span>
+            </div>
+        </div>
+    </header>
+    <!-- KẾT THÚC: HEADER GLASSMORPHISM -->
+
+    <section class="announcement-slider" id="main-slider">
+        <div style="text-align:center; padding-top:150px; color:var(--text-gray);">
+            <i class="fas fa-spinner fa-spin fa-3x"></i>
+            <p style="margin-top:15px;">Đang tải thông báo mới nhất...</p>
+        </div>
+    </section>
+
+    <main style="max-width:1200px; margin:0 auto; padding:0 20px;">
+        
+        <div class="search-box-container">
+            <i class="fas fa-search search-icon"></i>
+            <input type="text" id="search-input" onkeypress="handleSearchKeyPress(event)" placeholder="Nhập tên bài viết, nội dung cần tìm...">
+            <button type="button" class="btn btn-primary search-btn" onclick="searchPosts()">
+                <i class="fas fa-search"></i> <span>Tìm kiếm</span>
+            </button>
+        </div>
+
+        <div id="pinned-section" style="display:none; margin-bottom:60px;">
+            <h2 style="margin-bottom:30px; display:flex; align-items:center; gap:15px;">
+                <span style="width:50px; height:4px; background:var(--accent-grad); border-radius:2px;"></span>
+                📌 TIN NỔI BẬT
+            </h2>
+            <div id="pinned-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(350px, 1fr)); gap:30px;"></div>
+        </div>
+
+        <div id="normal-section">
+            <h2 style="margin-bottom:30px; display:flex; align-items:center; gap:15px;">
+                <span style="width:50px; height:4px; background:var(--primary-grad); border-radius:2px;"></span>
+                📂 TẤT CẢ BÀI ĐĂNG
+            </h2>
+            <div id="main-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:30px;"></div>
+        </div>
+    </main>
+
+    <div id="view-modal" class="modal">
+        <div class="modal-content fade-in">
+            <button onclick="closeModal()" style="position:absolute; top:20px; right:20px; border:none; background:none; font-size:2rem; cursor:pointer; color:var(--text-gray);">&times;</button>
+            <div id="modal-body-content"></div>
+        </div>
+    </div>
+    
+    <footer class="footer">
+        <div class="visit-stats">
+          <span>📊 Tổng lượt truy cập: <strong id="visit-count">...</strong></span>
+        </div>
+        <h3>Phòng Y tế</h3>
+        <p style="opacity:0.7; margin-top:10px;">Tầng trệt-Tòa B3, Trường THPT Võ Thị Sáu- Bà Rịa- Vũng Tàu, Ấp Hiệp Hòa, Xã Đất Đỏ, Thành phố Hồ Chí Minh</p>
+        <div class="designer-tag">Design by Nguyễn Tính</div>
+    </footer>
+<!-- CHATBOT VTS HEALTH AI -->
+    <button class="chat-bot-btn" onclick="toggleChat()">
+        <i class="fas fa-robot"></i>
+    </button>
+
+    <div class="chat-window" id="chat-window">
+        <div class="chat-header">
+            <div>
+                <h3>VTS Health AI <i class="fas fa-check-circle" style="color: #10b981; font-size: 0.9rem;"></i></h3>
+                <p>Trợ lý sức khỏe học đường</p>
+            </div>
+            <i class="fas fa-times" style="cursor: pointer;" onclick="toggleChat()"></i>
+        </div>
+        <div class="chat-body" id="chat-body">
+            <div class="chat-msg bot">
+                👋 Chào bạn! Mình là VTS Health AI. Bạn đang gặp vấn đề gì về sức khỏe cần mình tư vấn không?, Bạn vui lòng cung cấp tên và lớp để mình tiện hỗ trợ và xưng hô nhé! Bằng việc tiếp tục, bạn đã chấp nhận chính sách quyển riêng tư của chúng tôi, tham khảo tại: https://policies.google.com/privacy?hl=vn
+            </div>
+        </div>
+        <div class="chat-footer">
+            <input type="text" id="chat-input" placeholder="Nhập câu hỏi tại đây..." onkeypress="handleChatEnter(event)">
+            <button onclick="sendChatMessage()"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <!-- SCRIPT XỬ LÝ AI GEMINI QUA CLOUDFLARE WORKER -->
+    <script>
+        const AI_SERVER_URL = "https://vts-health-ai.yte-thptvothisaubrvt.workers.dev"; 
+        
+        function toggleChat() {
+            const chatWindow = document.getElementById('chat-window');
+            chatWindow.classList.toggle('active');
+            if (!chatWindow.classList.contains('active')) {
+                chatWindow.classList.remove('chat-focused');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const chatInput = document.getElementById('chat-input');
+            const chatWindow = document.getElementById('chat-window');
+            
+            if (chatInput && chatWindow) {
+                chatInput.addEventListener('focus', () => {
+                    if (window.innerWidth <= 768) {
+                        chatWindow.classList.add('chat-focused');
+                    }
+                });
+
+                chatInput.addEventListener('blur', () => {
+                    if (window.innerWidth <= 768) {
+                        chatWindow.classList.remove('chat-focused');
+                    }
+                });
+            }
+        });
+
+        function handleChatEnter(e) {
+            if (e.key === 'Enter') sendChatMessage();
+        }
+
+// Variable lưu đệm bộ nhớ AI trong RAM (0ms latency, không tốn Firestore reads nhiều lần)
+let cachedAIMemoryContext = null;
+
+// Hàm tải bộ nhớ tri thức AI tích hợp Caching
+async function getAIMemoryContext() {
+    if (cachedAIMemoryContext !== null) {
+        return cachedAIMemoryContext; // Trả về ngay từ RAM nếu đã nạp
+    }
+    
+    try {
+        const snap = await db.collection('ai_memory_notes').where('isActive', '==', true).get();
+        if (snap.empty) {
+            cachedAIMemoryContext = "";
+            return "";
+        }
+        
+        let memoryItems = [];
+        snap.forEach(doc => {
+            const d = doc.data();
+            memoryItems.push(`- [${d.topic}]: ${d.content}`);
+        });
+        
+        cachedAIMemoryContext = memoryItems.join("\n");
+        return cachedAIMemoryContext;
+    } catch (e) {
+        console.warn("Không thể nạp bộ nhớ AI:", e);
+        return "";
+    }
+}
+
+async function sendChatMessage() {
+    const inputField = document.getElementById('chat-input');
+    const message = inputField.value.trim();
+    if (!message) return;
+
+    const chatBody = document.getElementById('chat-body');
+
+    // 1. In tin nhắn User
+    chatBody.innerHTML += `<div class="chat-msg user">${message}</div>`;
+    inputField.value = '';
+    chatBody.scrollTop = chatBody.scrollHeight;
+
+    // 2. Hiển thị loading
+    const loadingId = 'loading-' + Date.now();
+    chatBody.innerHTML += `<div class="chat-msg bot" id="${loadingId}"><i class="fas fa-ellipsis-h fa-fade"></i> AI đang suy nghĩ...</div>`;
+    chatBody.scrollTop = chatBody.scrollHeight;
+
+    try {
+        // Lấy bộ nhớ tri thức đã được Admin cập nhật
+        const dynamicMemory = await getAIMemoryContext();
+
+        const baseSystemPrompt = `Bạn là VTS Health AI, trợ lý y tế của THPT Võ Thị Sáu. Trả lời ngắn gọn, dễ hiểu, xưng hô là Mình. Bệnh nặng khuyên học sinh xuống Phòng Y Tế. (Các thông tin mở rộng để Gemini có thể tư vấn tốt hơn cho Học sinh: Tham khảo WHO, HCDC, website y tế của trường. Giờ mở cửa: Từ thứ 2 đến Thứ 6 sáng 7:00-11:00, chiều 1:30-4:30. Nhân viên Y tế là Cô Đồng).`;
+        
+        // Ghép tri thức động từ Admin vào Prompt
+        let fullPrompt = baseSystemPrompt;
+        if (dynamicMemory) {
+            fullPrompt += `\n\nCÁC THÔNG TIN VÀ NỘI QUY CẬP NHẬT THỰC TẾ MỚI NHẤT DÀNH CHO BẠN:\n${dynamicMemory}\n`;
+        }
+        fullPrompt += `\nCâu hỏi của học sinh: ${message}`;
+        
+        // Gọi đến Cloudflare Worker Proxy
+        const response = await fetch(AI_SERVER_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: fullPrompt }] }]
+            })
+        });
+
+        const data = await response.json();
+        
+        if (data.error) throw new Error(data.error.message || "Lỗi máy chủ AI");
+
+        let aiText = "Xin lỗi, hệ thống AI đang bảo trì. Vui lòng thử lại sau.";
+
+        if (data.candidates && data.candidates.length > 0) {
+            aiText = data.candidates[0].content.parts[0].text;
+        } else if (data.choices && data.choices.length > 0) {
+            aiText = data.choices[0].message.content;
+        }
+
+        // Format chữ đậm/xuống dòng
+        const formattedHtml = marked.parse(aiText);
+
+        document.getElementById(loadingId).remove();
+        chatBody.innerHTML += `<div class="chat-msg bot">${formattedHtml}</div>`;
+        
+    } catch (error) {
+        document.getElementById(loadingId).remove();
+        chatBody.innerHTML += `<div class="chat-msg bot" style="color:red;">❌ ${error.message}</div>`;
+        console.error(error);
+    }
+    chatBody.scrollTop = chatBody.scrollHeight;
+}
+    </script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="assets/config.js" defer></script>
+    <script src="assets/js/index.js" defer></script>
+</body>
+</html>

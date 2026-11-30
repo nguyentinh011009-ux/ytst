@@ -1,0 +1,270 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.0/dist/JsBarcode.all.min.js"></script>
+    <title>Hồ sơ học sinh</title>
+    <link rel="stylesheet" href="assets/css/student.css">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="apple-touch-icon" sizes="180x180" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png">
+    <link rel="icon" href="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" sizes="32x32" type="image/png">
+</head>
+<body>
+
+    <!-- HEADER MỚI -->
+    <header class="st-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+
+            <div style="width: 45px; height: 45px; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.08); flex-shrink: 0; background: white;">
+    <img src="https://res.cloudinary.com/dsnlbzjby/image/upload/q_auto/f_auto/v1775563762/Gemini_Generated_Image_1l7lw31l7lw31l7l_owwg7q.png" alt="Logo" style="width: 100%; height: 100%; object-fit: cover;">
+</div>
+            <div>
+                <h1 style="font-size: 1.1rem; margin: 0; color: var(--st-text);">Hồ sơ Y tế</h1>
+                <p style="font-size: 0.75rem; margin: 0; color: var(--st-text-muted);">THPT Võ Thị Sáu</p>
+            </div>
+        </div>
+        <a href='/' style='color: var(--st-text-muted); text-decoration: none; font-size: 0.9rem; background: #f1f5f9; padding: 8px 15px; border-radius: 20px;'><i class="fas fa-home"></i> Trang chủ</a>
+     
+    </header>
+
+    <div class="st-container">
+        
+<!-- ================= POPUP: TẠO YÊU CẦU ================= -->
+    <div id="ticket-modal" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); z-index: 9999; align-items: center; justify-content: center;">
+        <div class="st-card fade-in" style="width: 100%; max-width: 450px; margin: 20px; position: relative;">
+            <!-- Nút tắt Popup -->
+            <button onclick="closeTicketModal()" style="position: absolute; top: 15px; right: 15px; background: none; border: none; font-size: 1.5rem; color: #94a3b8; cursor: pointer;">&times;</button>
+            
+            <h3 style="margin: 0 0 10px; color: var(--st-primary); font-size: 1.2rem;"><i class="fas fa-paper-plane"></i> Gửi Yêu Cầu Mới</h3>
+            <p style="font-size: 0.85rem; color: var(--st-text-muted); margin-bottom: 20px;">Nhập nội dung bạn cần thay đổi (VD: Cập nhật chiều cao, thêm dị ứng thuốc...).</p>
+            
+            <textarea id="req-content" rows="4" placeholder="Nhập nội dung chi tiết tại đây..." style="width: 100%; padding: 15px; border-radius: 12px; border: 1px solid #cbd5e1; outline: none; margin-bottom: 20px; font-family: inherit; resize: vertical; box-sizing: border-box;"></textarea>
+            
+            <button id="btn-send-req" onclick="createTicket()" class="btn-modern" style="width: 100%; background: var(--st-primary); color: white; justify-content: center;">
+                Xác nhận gửi
+            </button>
+        </div>
+    </div>
+        <!-- MÀN HÌNH 3: DASHBOARD CHÍNH -->
+        <div id="dashboard-section">
+            
+            <!-- Welcome Banner -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
+                <div>
+                    <h2 style="margin: 0; font-size: 1.5rem;">Xin chào, <span id="header-name" style="color: var(--st-primary);">--</span> 👋</h2>
+                    <p style="margin: 5px 0 0; color: var(--st-text-muted); font-size: 0.9rem;">Hôm nay bạn cảm thấy thế nào?</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 20px;"> 
+    
+    <!-- Nút Chuông thông báo -->
+    <div style="position: relative; cursor: pointer; display: flex; align-items: center;" onclick="toggleStudentNotiModal()">
+        <i class="fas fa-bell" style="font-size: 1.4rem; color: #64748b; transition: 0.3s;" id="bell-icon"></i>
+        <span id="noti-badge" style="display:none; position: absolute; top: -5px; right: -5px; background: #ef4444; width: 10px; height: 10px; border-radius: 50%; border: 2px solid white;"></span>
+    </div>
+
+    <!-- Nút Đăng xuất -->
+    <button onclick="logoutStudent()" style="background: white; border: 1px solid #e2e8f0; border-radius: 50%; width: 40px; height: 40px; color: #ef4444; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; justify-content: center; align-items: center;">
+        <i class="fas fa-power-off"></i>
+    </button>
+
+</div>
+            </div>
+
+            <!-- THANH TABS -->
+            <div class="st-tabs">
+                <button class="st-tab-btn active" onclick="switchStTab('tab-info', this)"><i class="fas fa-id-card"></i> Hồ sơ</button>
+                <button class="st-tab-btn" onclick="switchStTab('tab-history', this)"><i class="fas fa-history"></i> Lịch sử</button>
+		<button class="st-tab-btn" onclick="switchStTab('tab-attendance', this)"><i class="fas fa-calendar-times"></i> Điểm danh</button>
+                <button class="st-tab-btn" onclick="switchStTab('tab-support', this)"><i class="fas fa-headset"></i> Hỗ trợ</button>
+
+            </div>
+
+            <!-- TAB 1: HỒ SƠ & BMI -->
+            <div id="tab-info" class="st-tab-pane active">
+                
+                <!-- Card Thông tin cá nhân -->
+                <div class="st-card" style="background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%); color: white; position: relative; overflow: hidden;">
+                    <i class="fas fa-notes-medical" style="position: absolute; right: -20px; bottom: -20px; font-size: 10rem; opacity: 0.1;"></i>
+                    <div style="position: relative; z-index: 1;">
+                        <div style="font-size: 0.85rem; opacity: 0.8; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 1px;">Thẻ Y Tế Điện Tử</div>
+                        <h2 id="st-name" style="font-size: 1.8rem; margin: 0 0 15px;">--</h2>
+                        <div style="display: flex; gap: 20px; font-size: 0.95rem;">
+                            <div><i class="fas fa-users" style="opacity: 0.7;"></i> Lớp: <strong id="st-class">--</strong></div>
+                            <div><i class="fas fa-barcode" style="opacity: 0.7;"></i> Mã: <strong id="st-id">--</strong></div>
+			    <!-- NÚT BẬT POPUP MÃ -->
+                        <button onclick="openCardModal()" style="background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); color: white; padding: 8px 15px; border-radius: 8px; cursor: pointer; font-weight: bold; backdrop-filter: blur(5px);">
+                            <i class="fas fa-qrcode"></i> Hiển thị Mã quét
+                        </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Thể trạng & BMI Đồ họa -->
+                <div class="st-card">
+                    <h3 style="margin: 0 0 20px; font-size: 1.1rem; display: flex; align-items: center; gap: 8px;"><i class="fas fa-weight" style="color: var(--st-primary);"></i> Chỉ số thể trạng (BMI)</h3>
+                    
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                        <div style="text-align: center; flex: 1; border-right: 1px solid #f1f5f9;">
+                            <div style="color: var(--st-text-muted); font-size: 0.85rem;">CHIỀU CAO</div>
+                            <div style="font-size: 1.5rem; font-weight: bold; color: var(--st-text);"><span id="st-height">--</span><span style="font-size: 0.9rem; color: #94a3b8;">cm</span></div>
+                        </div>
+                        <div style="text-align: center; flex: 1; border-right: 1px solid #f1f5f9;">
+                            <div style="color: var(--st-text-muted); font-size: 0.85rem;">CÂN NẶNG</div>
+                            <div style="font-size: 1.5rem; font-weight: bold; color: var(--st-text);"><span id="st-weight">--</span><span style="font-size: 0.9rem; color: #94a3b8;">kg</span></div>
+                        </div>
+                        <div style="text-align: center; flex: 1;">
+                            <div style="color: var(--st-text-muted); font-size: 0.85rem;">ĐIỂM BMI</div>
+                            <div style="font-size: 1.8rem; font-weight: bold; color: var(--st-primary);" id="st-bmi">--</div>
+                        </div>
+                    </div>
+
+                    <!-- Thanh Visual BMI -->
+                    <div class="bmi-visualizer">
+                        <div class="bmi-track">
+                            <div id="bmi-pointer" class="bmi-marker" style="left: 0%;"></div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: #94a3b8; font-weight: 600;">
+                            <span>Thiếu cân</span>
+                            <span>Bình thường</span>
+                            <span>Thừa cân</span>
+                            <span>Béo phì</span>
+                        </div>
+                        <div id="st-bmi-status" style="text-align: center; margin-top: 15px; font-weight: bold; font-size: 1.1rem; padding: 10px; border-radius: 10px; background: #f8fafc;">--</div>
+                    </div>
+                </div>
+<!-- Thống kê Y tế Học đường (MỚI THÊM) -->
+                <div class="st-card" style="margin-top: 25px;">
+                    <h3 id="st-stat-title" style="margin: 0 0 20px; font-size: 1.1rem; display: flex; align-items: center; gap: 8px;">
+    			<i class="fas fa-chart-pie" style="color: #8b5cf6;"></i> Bản tin Y tế Học đường
+		    </h3>
+                    
+                    <div class="health-stats-grid">
+                        
+                        <!-- Cột 1: Trend Bệnh -->
+                        <div style="background: #fff1f2; padding: 15px; border-radius: 12px; border: 1px solid #ffe4e6;">
+                            <div style="font-size: 0.85rem; color: #e11d48; font-weight: bold; margin-bottom: 15px; text-transform: uppercase;">
+                                <i class="fas fa-fire-alt"></i> Triệu chứng phổ biến tháng qua
+                            </div>
+                            <div id="st-trending-symptoms">
+                                <div style="text-align:center; padding: 10px;"><i class="fas fa-spinner fa-spin" style="color:#e11d48;"></i> Đang tải...</div>
+                            </div>
+                        </div>
+
+                        <!-- Cột 2: Xếp hạng cá nhân -->
+                        <div style="background: #fdf4ff; padding: 15px; border-radius: 12px; border: 1px solid #fae8ff;">
+                            <div style="font-size: 0.85rem; color: #c026d3; font-weight: bold; margin-bottom: 15px; text-transform: uppercase;">
+                                <i class="fas fa-trophy"></i> Tần suất ghé phòng Y Tế
+                            </div>
+                            
+                            <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">
+                                <div style="width: 50px; height: 50px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: #c026d3; box-shadow: 0 4px 6px rgba(192, 38, 211, 0.1);">
+                                    <i class="fas fa-hashtag"></i>
+                                </div>
+                                <div>
+                                    <div style="font-size: 0.85rem; color: #701a75;">Xếp hạng trong tháng gần nhất.</div>
+                                    <div style="font-size: 1.5rem; font-weight: bold; color: #a21caf;" id="st-my-rank">--</div>
+                                </div>
+                            </div>
+
+                            <div style="background: white; padding: 10px; border-radius: 8px; font-size: 0.9rem; color: #4a044e; margin-top: 15px;">
+                                Bạn đã khám tổng cộng <strong id="st-my-visits" style="color: #c026d3; font-size: 1.1rem;">0</strong> lần.
+                                <div id="st-rank-message" style="margin-top: 5px; font-size: 0.85rem; font-style: italic;">Đang tính toán...</div>
+                            </div>
+                        </div>
+
+                    </div>
+            </div>
+</div>
+            <!-- TAB 2: LỊCH SỬ DẠNG TIMELINE -->
+            <div id="tab-history" class="st-tab-pane">
+                <div class="st-card">
+                    <h3 style="margin: 0 0 25px; font-size: 1.1rem;"><i class="fas fa-clipboard-list" style="color: var(--st-warning);"></i> Dòng thời gian y tế</h3>
+                    <div id="st-history-list" class="timeline">
+                        <!-- JS đổ Timeline vào đây -->
+                    </div>
+                </div>
+            </div>
+
+<!-- TAB 3: TRUNG TÂM HỖ TRỢ (TICKETS) -->
+            <div id="tab-support" class="st-tab-pane">
+                
+                <!-- Nút Gọi Popup Tạo Yêu Cầu -->
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <div>
+                        <h3 style="margin: 0; font-size: 1.2rem;">Yêu cầu hỗ trợ</h3>
+                        <p style="margin: 5px 0 0; font-size: 0.85rem; color: var(--st-text-muted);">Theo dõi tiến trình xử lý yêu cầu của bạn</p>
+                    </div>
+                    <button onclick="openTicketModal()" class="btn-modern" style="background: var(--st-primary); color: white; padding: 10px 18px; font-size: 0.9rem;">
+                        <i class="fas fa-plus"></i> Tạo yêu cầu
+                    </button>
+                </div>
+
+                <!-- Nơi chứa Danh sách yêu cầu -->
+                <div id="st-tickets-list">
+                    <!-- JS sẽ đổ danh sách vào đây -->
+                </div>
+            </div>
+<!-- TAB 4: LỊCH SỬ NGHỈ HỌC (ĐIỂM DANH) -->
+            <div id="tab-attendance" class="st-tab-pane">
+                <div class="st-card">
+                    <h3 style="margin: 0 0 25px; font-size: 1.1rem;"><i class="fas fa-calendar-times" style="color: #ef4444;"></i> Lịch sử nghỉ học</h3>
+                    <div id="st-attendance-list" style="max-height: 400px; overflow-y: auto; padding-right: 5px;">
+                        <!-- JS sẽ đổ dữ liệu vào đây -->
+                    </div>
+                </div>
+            </div>
+</div> <!-- Đóng dashboard-section -->
+    </div>
+    <!-- FIREBASE -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="assets/config.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script src="assets/js/crypto.js"></script>
+    <script src="assets/js/student.js"></script>
+
+<!-- POPUP HIỂN THỊ QR & BARCODE -->
+    <div id="card-modal" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.9); z-index: 10000; align-items: center; justify-content: center;">
+        <div class="st-card fade-in" style="width: 90%; max-width: 350px; text-align: center; position: relative; padding: 30px 20px;">
+            <button onclick="document.getElementById('card-modal').style.display='none'" style="position: absolute; top: 10px; right: 15px; background: none; border: none; font-size: 1.5rem; color: #94a3b8; cursor: pointer;">&times;</button>
+            <h3 style="margin: 0 0 5px; color: var(--st-primary);">THẺ Y TẾ ĐIỆN TỬ</h3>
+            <p id="modal-st-name" style="font-weight: bold; font-size: 1.2rem; margin-bottom: 20px;"></p>
+            
+            <div style="background: white; padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #e2e8f0; display: inline-block;">
+                <div id="st-qrcode" style="display: flex; justify-content: center;"></div>
+            </div>
+            
+            <div>
+                <svg id="st-barcode" style="width: 100%; max-width: 250px;"></svg>
+            </div>
+            <p style="font-size: 0.8rem; color: var(--st-text-muted); margin-top: 10px;">Đưa mã này cho nhân viên y tế để quét</p>
+        </div>
+    </div>
+<!-- POPUP DANH SÁCH THÔNG BÁO -->
+    <div id="student-noti-modal" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 10001; align-items: flex-start; justify-content: flex-end; padding: 20px;">
+        <div class="st-card fade-in" style="width: 100%; max-width: 380px; max-height: 80vh; overflow-y: auto; position: relative; padding: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); margin-top: 50px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 15px;">
+                <h3 style="margin: 0; color: var(--st-primary);"><i class="fas fa-bell"></i> Thông báo của bạn</h3>
+                <button onclick="toggleStudentNotiModal()" style="background: none; border: none; font-size: 1.5rem; color: #94a3b8; cursor: pointer;">&times;</button>
+            </div>
+            <div id="st-notifications-list" style="display: flex; flex-direction: column; gap: 10px;">
+                <!-- JS sẽ đổ thông báo vào đây -->
+            </div>
+        </div>
+    </div>
+<!-- CHÈN THÊM POPUP HIỂN THỊ CHI TIẾT KHÁM SỨC KHỎE HỌC SINH -->
+<div id="st-exam-detail-modal" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); z-index: 10005; align-items: center; justify-content: center; padding: 20px;">
+    <div class="st-card fade-in" style="width: 100%; max-width: 600px; position: relative; padding: 25px; max-height: 90vh; overflow-y: auto; border-radius: 16px;">
+        <button onclick="closeStExamDetailModal()" style="position: absolute; top: 15px; right: 15px; background: none; border: none; font-size: 1.5rem; color: #94a3b8; cursor: pointer;">&times;</button>
+        <div id="st-exam-detail-content">
+            <!-- Nội dung kết quả khám được nạp tự động bằng JS -->
+        </div>
+    </div>
+</div>
+</body>
+</html>

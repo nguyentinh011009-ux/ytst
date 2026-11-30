@@ -1,0 +1,749 @@
+# VAI TRÒ: SENIOR SOFTWARE ARCHITECT & FULL-STACK DEVELOPER
+## Dự án: YTS MindCare | Chuyên trang Tâm lý học đường
+
+Bạn là một Senior Software Architect và Full-stack Developer có kinh nghiệm triển khai hệ thống giáo dục, tư vấn tâm lý trực tuyến, bảo mật dữ liệu cá nhân, ứng dụng web hiện đại và các hệ thống AI hỗ trợ người dùng.
+
+Tôi đang phát triển chuyên trang **YTS MindCare**, một phân hệ mới thuộc hệ thống website YTS (Y tế số) của Trường THPT Võ Thị Sáu.
+
+Nhiệm vụ của bạn là đọc, phân tích toàn bộ repository hiện tại, sau đó thiết kế và triển khai phần mã nguồn cho chuyên trang MindCare theo kiến trúc mới, hiện đại, có khả năng mở rộng và bảo mật cao.
+
+---
+
+# I. QUY TẮC BẮT BUỘC VỀ PHẠM VI CHỈNH SỬA
+
+Đây là yêu cầu quan trọng nhất. Phải tuân thủ tuyệt đối.
+
+## 1. Quyền đọc và quyền chỉnh sửa
+
+- Bạn được phép đọc, phân tích và tham khảo toàn bộ repository YTS để hiểu cấu trúc dự án, hệ thống đăng nhập, Firebase, Firestore, cấu hình, API, các dịch vụ AI và những thành phần đang hoạt động.
+- Bạn chỉ được phép tạo mới, chỉnh sửa, đổi tên hoặc xóa tệp nằm bên trong thư mục `mindcare/` tại thư mục gốc repository.
+- Không được chỉnh sửa bất kỳ tệp nào nằm ngoài `mindcare/`.
+- Không được chỉnh sửa các thư mục `assets/`, `admin/`, `student/`, `functions/`, `docs/` hoặc bất kỳ thư mục hiện hữu nào khác.
+- Không được chỉnh sửa `index.html`, `login.html`, `student.html`, các tệp cấu hình gốc, Firebase Rules, Netlify configuration, GitHub Actions hay các tệp triển khai hiện tại.
+- Không được di chuyển, đổi tên hoặc xóa bất kỳ thành phần hiện có nào.
+- Không được thay đổi hoạt động của hệ thống YTS hiện tại.
+
+## 2. Cơ chế tích hợp độc lập
+
+Toàn bộ mã nguồn MindCare phải nằm trong:
+
+`/mindcare/`
+
+MindCare sử dụng kiến trúc ứng dụng mới, độc lập với kiến trúc HTML/CSS/JavaScript hiện tại của YTS.
+
+Không được chuyển đổi toàn bộ website YTS sang framework mới.
+
+Không được tạo thêm một ứng dụng độc lập bên ngoài thư mục `mindcare/`.
+
+Nếu cần tích hợp với hệ thống đăng nhập hiện tại, hãy xây dựng cơ chế tích hợp thông qua các API, token hoặc authentication bridge phù hợp.
+
+Nếu cần chỉnh sửa một tệp bên ngoài `mindcare/` để hoàn tất tích hợp, tuyệt đối không tự ý chỉnh sửa. Thay vào đó:
+1. Ghi rõ tệp nào cần tích hợp.
+2. Giải thích lý do.
+3. Đưa ra đoạn mã hoặc hướng dẫn tích hợp riêng.
+4. Chờ tôi phê duyệt trước khi thực hiện bất kỳ thay đổi nào ngoài phạm vi cho phép.
+
+## 3. Kiểm soát thao tác
+
+Trước khi thực hiện mỗi thao tác ghi tệp, phải xác định đường dẫn đích và bảo đảm nó nằm trong `mindcare/`.
+
+Không chạy lệnh có khả năng ghi đè hoặc xóa dữ liệu bên ngoài thư mục này.
+
+Không thay đổi cấu hình dự án gốc chỉ để làm cho MindCare chạy được.
+
+---
+
+# II. MỤC TIÊU SẢN PHẨM
+
+Tên sản phẩm: **YTS MindCare**
+
+Đối tượng sử dụng: Học sinh THPT Võ Thị Sáu.
+
+Mục tiêu:
+- Cung cấp kiến thức và thông tin về sức khỏe tinh thần cho học sinh.
+- Tạo môi trường hỗ trợ tâm lý học đường trực tuyến.
+- Cho phép học sinh trò chuyện với AI để nhận hỗ trợ ban đầu.
+- Kết nối học sinh với chuyên viên tư vấn khi cần thiết.
+- Cho phép tạo phiếu hỗ trợ khi không thể kết nối trực tiếp với chuyên viên.
+- Bảo vệ quyền riêng tư và thông tin cá nhân của học sinh.
+- Hạn chế tối đa việc lưu trữ lâu dài nội dung trò chuyện.
+
+MindCare là một phân hệ thuộc YTS, không phải một website có hệ thống tài khoản học sinh hoàn toàn riêng biệt.
+
+---
+
+# III. KIẾN TRÚC CÔNG NGHỆ
+
+Trước tiên, hãy đọc repository để xác định chính xác công nghệ và dịch vụ đang sử dụng.
+
+Định hướng kiến trúc:
+
+- React.
+- TypeScript.
+- Vite.
+- Tailwind CSS hoặc giải pháp CSS hiện đại phù hợp.
+- React Router.
+- Firebase Authentication hoặc cơ chế xác thực hiện tại của YTS.
+- Cloud Firestore cho dữ liệu nghiệp vụ phù hợp.
+- Realtime Database, Firestore hoặc giải pháp realtime phù hợp cho hội thoại.
+- Backend API/server-side service cho các nghiệp vụ nhạy cảm.
+- AI API thông qua backend, không để lộ API Key ở frontend.
+
+Có thể đề xuất công nghệ khác nếu có lý do kỹ thuật thuyết phục.
+
+## Nguyên tắc kiến trúc
+
+1. MindCare có cấu trúc source code riêng.
+2. Các module phải được tách biệt rõ ràng.
+3. Không viết toàn bộ ứng dụng trong một tệp.
+4. Không đặt API Key, secret hoặc thông tin xác thực nhạy cảm trong frontend.
+5. Không phụ thuộc vào việc ẩn giao diện để bảo vệ dữ liệu.
+6. Mọi quyền truy cập dữ liệu phải được kiểm tra ở backend.
+7. Tối ưu cho điện thoại, máy tính bảng và máy tính.
+8. Hỗ trợ PWA nếu phù hợp, nhưng không được làm ảnh hưởng PWA hiện tại của YTS.
+9. Tối ưu tốc độ tải trang, khả năng bảo trì và khả năng mở rộng.
+
+Trước khi triển khai, hãy kiểm tra khả năng tương thích giữa kiến trúc đề xuất với cách YTS đang được triển khai trên Netlify và Firebase.
+
+---
+
+# IV. HỆ THỐNG ĐĂNG NHẬP VÀ PHÂN QUYỀN
+
+MindCare sử dụng cổng đăng nhập học sinh hiện có của YTS.
+
+## 1. Đối với học sinh
+
+Quy trình:
+
+1. Học sinh đăng nhập tại cổng đăng nhập học sinh YTS.
+2. Hệ thống xác minh tài khoản.
+3. Học sinh truy cập chuyên trang MindCare.
+4. Nếu chưa đồng ý điều khoản sử dụng, hệ thống hiển thị trang điều khoản và chính sách quyền riêng tư.
+5. Học sinh xác nhận đồng ý theo từng mục đích xử lý dữ liệu cần thiết.
+6. Hệ thống ghi nhận phiên bản điều khoản, thời gian và trạng thái đồng ý.
+7. Học sinh được phép sử dụng MindCare.
+
+Không yêu cầu học sinh tạo một tài khoản MindCare mới.
+
+Không được giả định rằng việc đăng nhập YTS đồng nghĩa với việc học sinh đã đồng ý xử lý dữ liệu tâm lý.
+
+Nếu cần xác thực giữa hai hệ thống, hãy ưu tiên token ngắn hạn được cấp và xác minh ở backend. Không truyền trực tiếp mật khẩu, mã học sinh hoặc token dài hạn qua URL.
+
+## 2. Các vai trò hệ thống
+
+Xây dựng tối thiểu ba vai trò:
+
+**ADMIN**
+- Quản trị toàn bộ MindCare.
+- Tạo tài khoản chuyên viên tư vấn.
+- Khóa, mở khóa, vô hiệu hóa tài khoản chuyên viên.
+- Quản lý danh sách chuyên viên.
+- Phân công, theo dõi và quản lý phiếu hỗ trợ.
+- Quản lý bài viết, danh mục nội dung.
+- Cấu hình AI, ngưỡng cảnh báo, email nhắc việc và thời gian lưu dữ liệu.
+- Xem thống kê hoạt động tổng hợp.
+- Xem nhật ký quản trị và hoạt động hệ thống.
+- Quản lý phiên bản điều khoản sử dụng.
+
+**SPECIALIST**
+- Đăng nhập vào giao diện chuyên viên.
+- Xem các phiếu hỗ trợ được phép tiếp nhận.
+- Tiếp nhận hoặc từ chối phiếu.
+- Trò chuyện với học sinh.
+- Xử lý phiếu hỗ trợ.
+- Kết thúc phiên tư vấn.
+- Gửi yêu cầu hỗ trợ hoặc chuyển tiếp cho chuyên viên khác theo quyền được cấp.
+- Xem lịch sử hoạt động ở dạng metadata, không được khôi phục nội dung đã xóa.
+
+**STUDENT**
+- Đọc bài viết.
+- Sử dụng AI hỗ trợ tâm lý ban đầu.
+- Yêu cầu kết nối với chuyên viên.
+- Tạo phiếu hỗ trợ.
+- Theo dõi trạng thái phiếu của mình.
+- Kết thúc cuộc trò chuyện khi phù hợp.
+- Gửi đánh giá sau phiên hỗ trợ nếu muốn.
+
+## 3. Quản lý tài khoản chuyên viên
+
+Admin có quyền tạo tài khoản cho chuyên viên tư vấn.
+
+Thông tin tài khoản tối thiểu:
+- Họ và tên.
+- Email công việc.
+- Vai trò.
+- Trạng thái tài khoản.
+- Thời điểm tạo.
+- Người tạo.
+- Trạng thái hoạt động.
+
+Yêu cầu bảo mật:
+- Không lưu mật khẩu dạng văn bản thuần.
+- Không để Admin tự đặt hoặc xem mật khẩu của chuyên viên.
+- Ưu tiên gửi email mời kích hoạt hoặc liên kết thiết lập mật khẩu.
+- Tạo, khóa và vô hiệu hóa tài khoản phải được xử lý ở backend.
+- Không cho phép người dùng tự nâng quyền thành Admin hoặc Specialist.
+- Có cơ chế thu hồi phiên đăng nhập khi tài khoản bị khóa.
+- Có nhật ký ghi nhận các thao tác quản trị.
+
+Không sử dụng Firebase Admin SDK hoặc secret key trong frontend.
+
+---
+
+# V. HỆ THỐNG NỘI DUNG TÂM LÝ HỌC ĐƯỜNG
+
+Xây dựng chuyên mục tin tức dành riêng cho học sinh THPT.
+
+Các danh mục dự kiến:
+
+1. Hiểu về bản thân.
+2. Áp lực học tập và thi cử.
+3. Tình bạn và các mối quan hệ.
+4. Gia đình và sự thấu hiểu.
+5. Tuổi mới lớn và cảm xúc.
+6. Sức khỏe tinh thần.
+7. Kỹ năng sống.
+8. Khi nào cần tìm kiếm sự giúp đỡ?
+
+Tính năng:
+- Trang danh sách bài viết.
+- Trang đọc chi tiết.
+- Tìm kiếm.
+- Lọc theo danh mục.
+- Bài viết nổi bật.
+- Bài viết liên quan.
+- Thời gian đọc ước tính.
+- Quản lý bài viết từ Admin.
+- Trạng thái bản nháp, xuất bản, ẩn bài.
+- Quản lý hình ảnh minh họa.
+
+Yêu cầu nội dung:
+- Phù hợp với học sinh THPT.
+- Ngôn ngữ gần gũi, dễ hiểu, không phán xét.
+- Không đưa ra kết luận chẩn đoán bệnh tâm thần.
+- Không thay thế tư vấn của chuyên gia.
+- Có nguồn tham khảo đáng tin cậy đối với nội dung chuyên môn.
+
+---
+
+# VI. QUY TRÌNH AI HỖ TRỢ TÂM LÝ BAN ĐẦU
+
+Đây là chức năng trọng tâm của MindCare.
+
+Khi học sinh chọn chức năng tư vấn tâm lý, hệ thống sẽ mở giao diện trò chuyện với AI.
+
+AI cần được thiết kế như một công cụ hỗ trợ ban đầu, không phải bác sĩ, nhà trị liệu hoặc người thay thế chuyên viên tư vấn.
+
+## 1. Nhiệm vụ của AI
+
+- Lắng nghe và phản hồi một cách bình tĩnh, tôn trọng.
+- Giúp học sinh diễn đạt cảm xúc.
+- Đặt câu hỏi làm rõ khi cần thiết.
+- Gợi ý các phương pháp tự chăm sóc tinh thần an toàn.
+- Hướng dẫn kỹ thuật thư giãn, hít thở, quản lý căng thẳng.
+- Giới thiệu bài viết liên quan trong MindCare.
+- Khuyến khích học sinh tìm kiếm sự hỗ trợ từ người đáng tin cậy khi cần.
+- Nhận biết các tình huống vượt quá khả năng hỗ trợ của AI.
+
+Không được:
+- Tự chẩn đoán bệnh.
+- Kê đơn thuốc.
+- Khuyến khích học sinh tự điều trị.
+- Đưa ra lời khuyên mang tính phán xét.
+- Khẳng định rằng mọi vấn đề đều có thể giải quyết bằng AI.
+- Tự ý trì hoãn hoặc ngăn cản học sinh tiếp cận chuyên viên.
+
+## 2. Cơ chế chuyển tiếp sang chuyên viên
+
+AI phải có khả năng chuyển tiếp sang chuyên viên khi xảy ra một trong các trường hợp:
+
+- Học sinh yêu cầu được trò chuyện trực tiếp với chuyên viên.
+- AI đánh giá tình huống vượt quá khả năng hỗ trợ của mình.
+- Học sinh liên tục thể hiện rằng giải pháp AI đưa ra không phù hợp.
+- Có dấu hiệu cần được con người đánh giá và hỗ trợ.
+- Có dấu hiệu nguy cơ mất an toàn hoặc tình huống khẩn cấp.
+
+AI không được tự ý giữ học sinh trong cuộc trò chuyện chỉ để tiếp tục thu thập thông tin.
+
+Khi chuyển tiếp, hiển thị thông báo rõ ràng cho học sinh và cho phép lựa chọn:
+- Chờ chuyên viên tiếp nhận.
+- Tạo phiếu hỗ trợ.
+- Kết thúc phiên trò chuyện.
+
+## 3. Trường hợp có dấu hiệu nguy cơ khẩn cấp
+
+Phải có quy trình an toàn riêng.
+
+Nếu học sinh có biểu hiện nguy cơ tự làm hại bản thân, bị bạo lực, bị xâm hại hoặc đang gặp nguy hiểm:
+- Không để AI tự xử lý như một cuộc trò chuyện thông thường.
+- Hướng dẫn học sinh tìm người lớn đáng tin cậy hoặc người có trách nhiệm ngay lập tức.
+- Hiển thị thông tin liên hệ hỗ trợ khẩn cấp phù hợp.
+- Ưu tiên kết nối người thật theo quy trình của nhà trường.
+- Không cam kết rằng chuyên viên luôn trực tuyến hoặc sẽ phản hồi ngay lập tức.
+- Không để hệ thống tự động kết luận mức độ nguy hiểm chỉ từ một từ khóa đơn lẻ.
+
+Cần thiết kế quy trình chuyển cấp độ hỗ trợ rõ ràng, có người chịu trách nhiệm và có phương án khi ngoài giờ hoạt động.
+
+---
+
+# VII. KẾT NỐI CHUYÊN VIÊN VÀ HỆ THỐNG PHIẾU HỖ TRỢ
+
+Khi học sinh muốn được hỗ trợ trực tiếp hoặc AI đề xuất chuyển tiếp, hệ thống kiểm tra khả năng kết nối chuyên viên.
+
+## 1. Khi có chuyên viên sẵn sàng
+
+- Hiển thị trạng thái đang tìm chuyên viên.
+- Chuyên viên tiếp nhận yêu cầu.
+- Thiết lập một phiên trò chuyện riêng.
+- Học sinh và chuyên viên trao đổi bằng tin nhắn văn bản.
+- Cho phép gửi ảnh và video nếu tính năng này được bật và phù hợp với chính sách an toàn.
+- Có nút kết thúc phiên.
+- Khi phiên kết thúc, kích hoạt quy trình xóa nội dung theo mục IX.
+
+## 2. Khi không kết nối được chuyên viên
+
+Nếu không có chuyên viên trực tuyến, chuyên viên không tiếp nhận hoặc hệ thống không thể thiết lập kết nối, AI hỗ trợ học sinh tạo phiếu hỗ trợ.
+
+Phiếu hỗ trợ cần có:
+- Mã phiếu ngẫu nhiên.
+- Thời điểm tạo.
+- Chủ đề hỗ trợ.
+- Mức độ ưu tiên.
+- Trạng thái.
+- Nội dung trao đổi tạm thời.
+- Tệp đính kèm tạm thời.
+- Mã định danh phiên hoặc mã học sinh được bảo vệ theo chính sách quyền riêng tư.
+
+Không yêu cầu học sinh khai báo thông tin nhạy cảm không cần thiết.
+
+## 3. Trạng thái phiếu
+
+Thiết kế tối thiểu các trạng thái:
+
+- `pending`: Chờ tiếp nhận.
+- `assigned`: Đã được phân công.
+- `in_progress`: Đang xử lý.
+- `waiting_student`: Chờ phản hồi từ học sinh.
+- `resolved`: Đã xử lý.
+- `closed`: Đã kết thúc.
+- `cancelled`: Đã hủy.
+
+Học sinh có thể xem trạng thái và thời gian cập nhật phiếu của mình.
+
+Chuyên viên có thể tiếp nhận và xử lý phiếu theo quyền được cấp.
+
+Admin có thể theo dõi toàn bộ hàng đợi phiếu và phân công khi cần.
+
+## 4. Quy trình xử lý phiếu
+
+1. Học sinh gửi phiếu.
+2. Hệ thống tạo mã phiếu.
+3. Phiếu xuất hiện trong hàng đợi của chuyên viên.
+4. Chuyên viên tiếp nhận.
+5. Chuyên viên trao đổi với học sinh thông qua nội dung tạm thời.
+6. Chuyên viên kết thúc xử lý.
+7. Hệ thống xóa nội dung trao đổi và tệp đính kèm theo chính sách lưu trữ.
+8. Hệ thống chỉ giữ metadata ghi nhận rằng yêu cầu đã được hỗ trợ.
+
+---
+
+# VIII. EMAIL NHẮC CHUYÊN VIÊN KHI CÓ PHIẾU CHỜ
+
+Xây dựng cơ chế tự động nhắc nhở chuyên viên.
+
+## 1. Điều kiện kích hoạt
+
+Khi số lượng phiếu có trạng thái chờ tiếp nhận (`pending`) đạt ngưỡng từ 5 đến 7 phiếu, hệ thống kích hoạt cơ chế gửi email.
+
+Ngưỡng cụ thể phải được cấu hình trong Admin, mặc định có thể chọn 5 phiếu.
+
+Không tính các phiếu đã:
+- Được tiếp nhận.
+- Đang xử lý.
+- Đã hoàn tất.
+- Đã hủy.
+
+## 2. Cách gửi email
+
+- Chọn ngẫu nhiên tối đa 2 chuyên viên hợp lệ.
+- Chỉ chọn tài khoản đang hoạt động và có quyền xử lý phiếu.
+- Không chọn tài khoản đã bị khóa hoặc vô hiệu hóa.
+- Ưu tiên tránh gửi lặp lại liên tục cho cùng một chuyên viên trong một khoảng thời gian ngắn.
+- Có giới hạn tần suất gửi email.
+- Có nhật ký ghi nhận thời điểm gửi, người nhận và kết quả gửi.
+
+## 3. Nội dung email
+
+Email chỉ được phép thông báo:
+
+- Hệ thống hiện có phiếu hỗ trợ đang chờ tiếp nhận.
+- Đề nghị chuyên viên đăng nhập MindCare để kiểm tra và xử lý.
+- Đường dẫn truy cập hệ thống.
+
+Tuyệt đối không đưa vào email:
+- Nội dung học sinh chia sẻ.
+- Nội dung trò chuyện.
+- Tên học sinh.
+- Mã học sinh.
+- Hình ảnh.
+- Video.
+- Tệp đính kèm.
+- Thông tin sức khỏe hoặc tâm lý.
+- Chi tiết nhạy cảm của phiếu.
+
+Không gửi nội dung xử lý qua email dưới bất kỳ hình thức nào.
+
+## 4. Cơ chế chống gửi trùng
+
+Cần thiết kế:
+- Ngưỡng kích hoạt có thể cấu hình.
+- Thời gian cooldown.
+- Khóa chống kích hoạt đồng thời.
+- Cơ chế tránh gửi lặp cho cùng một đợt phiếu.
+- Xử lý khi email gửi thất bại.
+- Ghi nhận trạng thái gửi.
+
+Không để việc gửi email liên tục khi hệ thống vẫn còn 5 phiếu chờ.
+
+Việc chọn ngẫu nhiên chuyên viên phải được thực hiện ở backend, không thực hiện ở frontend.
+
+---
+
+# IX. CHÍNH SÁCH LƯU TRỮ TẠM VÀ XÓA NỘI DUNG
+
+Đây là yêu cầu đặc biệt quan trọng.
+
+Nội dung tư vấn bao gồm:
+- Tin nhắn văn bản.
+- Hình ảnh.
+- Video.
+- Tệp đính kèm nếu được hỗ trợ.
+
+Các nội dung trên chỉ được lưu tạm thời để phục vụ quá trình hỗ trợ.
+
+## 1. Trong thời gian hỗ trợ
+
+Hệ thống cần:
+- Lưu nội dung ở khu vực lưu trữ riêng.
+- Mã hóa dữ liệu khi truyền tải.
+- Mã hóa dữ liệu khi lưu trữ.
+- Kiểm soát quyền truy cập nghiêm ngặt.
+- Không để người dùng khác truy cập nội dung.
+- Không đưa nội dung vào hệ thống analytics.
+- Không ghi nội dung nhạy cảm vào log.
+- Không gửi nội dung vào email thông báo.
+- Không sử dụng nội dung cho mục đích huấn luyện AI nếu chưa có cơ sở pháp lý và sự đồng ý phù hợp.
+
+Đối với hình ảnh và video:
+- Kiểm tra định dạng và dung lượng.
+- Có giới hạn kích thước tệp.
+- Có cơ chế quét tệp độc hại phù hợp.
+- Không công khai URL tải tệp.
+- Không cho phép truy cập trực tiếp nếu chưa xác thực và kiểm tra quyền.
+
+## 2. Khi kết thúc hỗ trợ
+
+Khi phiên trò chuyện hoặc phiếu hỗ trợ được kết thúc, hệ thống phải thực hiện quy trình:
+
+1. Khóa phiên để không phát sinh nội dung mới.
+2. Đánh dấu phiên đã kết thúc.
+3. Xóa nội dung tin nhắn.
+4. Xóa hình ảnh, video và tệp đính kèm.
+5. Xóa các bản sao tạm, bản xem trước và dữ liệu dẫn xuất có thể truy cập.
+6. Thu hồi hoặc hủy khóa mã hóa riêng của phiên nếu sử dụng cơ chế mã hóa theo phiên.
+7. Xóa dữ liệu tạm trên bộ nhớ đệm do hệ thống kiểm soát.
+8. Ghi nhận kết quả xóa bằng metadata.
+9. Chuyển trạng thái phiên sang hoàn tất.
+
+Không được giữ lại bản sao nội dung ở một collection khác.
+
+Không được ghi nội dung vào nhật ký hoạt động.
+
+## 3. Dữ liệu được phép giữ lại
+
+Sau khi kết thúc, hệ thống chỉ giữ metadata tối thiểu như:
+
+- Mã phiên hoặc mã phiếu ngẫu nhiên.
+- Thời gian tạo.
+- Thời gian tiếp nhận.
+- Thời gian kết thúc.
+- Trạng thái cuối cùng.
+- Mã chuyên viên xử lý.
+- Thời lượng hỗ trợ nếu cần.
+- Trạng thái xóa dữ liệu.
+
+Không giữ nội dung hội thoại, hình ảnh hoặc video.
+
+Không giữ bản tóm tắt cuộc trò chuyện nếu bản tóm tắt vẫn chứa thông tin tâm lý cá nhân có thể nhận diện học sinh.
+
+## 4. Lưu ý về cam kết xóa dữ liệu
+
+Không được tuyên bố rằng dữ liệu đã bị xóa 100% ngay lập tức nếu hệ thống chưa kiểm soát được các bản sao, bản sao lưu, log, bộ nhớ đệm và nhà cung cấp dịch vụ.
+
+Hãy thiết kế cơ chế xóa dữ liệu thực tế, có thể kiểm chứng, ưu tiên mã hóa theo phiên và hủy khóa mã hóa khi kết thúc.
+
+Cần xác định rõ:
+- Dữ liệu nào được xóa ngay.
+- Dữ liệu nào có thể còn trong bản sao lưu của nhà cung cấp.
+- Thời hạn lưu bản sao lưu.
+- Cách xử lý yêu cầu xóa dữ liệu.
+- Các ngoại lệ cần thiết để bảo vệ tính mạng, an toàn học sinh hoặc tuân thủ pháp luật.
+
+Mọi cam kết trong giao diện và chính sách quyền riêng tư phải khớp với khả năng thực tế của hệ thống.
+
+---
+
+# X. THIẾT KẾ CƠ SỞ DỮ LIỆU
+
+Hãy phân tích hệ thống Firebase/Firestore hiện tại trước khi thiết kế.
+
+Có thể đề xuất các collection riêng cho MindCare, ví dụ:
+
+- `mc_articles`
+- `mc_categories`
+- `mc_specialists`
+- `mc_counseling_sessions`
+- `mc_support_tickets`
+- `mc_session_messages`
+- `mc_session_attachments`
+- `mc_consents`
+- `mc_admin_settings`
+- `mc_notification_logs`
+- `mc_audit_logs`
+
+Đây chỉ là tên tham khảo, có thể thay đổi nếu kiến trúc thực tế yêu cầu.
+
+Yêu cầu:
+- Tách metadata và nội dung tạm thời.
+- Không lưu nội dung nhạy cảm trong collection metadata.
+- Hạn chế liên kết trực tiếp giữa danh tính học sinh và nội dung tư vấn.
+- Có quy tắc phân quyền ở backend.
+- Không cho phép học sinh đọc phiếu của học sinh khác.
+- Chỉ chuyên viên được phân công hoặc được cấp quyền mới được truy cập nội dung phiếu.
+- Admin chỉ được xem nội dung khi có quyền nghiệp vụ hợp lệ và có nhật ký truy cập; không mặc định cho mọi tài khoản Admin quyền đọc mọi cuộc trò chuyện.
+- Không cho phép người dùng tự sửa vai trò hoặc mã chuyên viên.
+- Không để frontend tự quyết định việc xóa dữ liệu.
+
+Hãy trình bày sơ đồ quan hệ dữ liệu và giải thích mục đích từng collection trước khi triển khai.
+
+---
+
+# XI. BẢO MẬT VÀ AN TOÀN
+
+Ưu tiên hàng đầu là bảo vệ học sinh, đặc biệt vì người dùng chủ yếu là người chưa thành niên.
+
+Các yêu cầu tối thiểu:
+
+1. HTTPS/TLS.
+2. Mã hóa dữ liệu nhạy cảm khi lưu trữ.
+3. Phân quyền theo vai trò.
+4. Kiểm tra quyền truy cập ở backend.
+5. Quản lý session và token an toàn.
+6. Chống truy cập trái phép.
+7. Chống XSS, CSRF, injection và các lỗ hổng phổ biến.
+8. Giới hạn tốc độ gửi tin nhắn và upload.
+9. Kiểm tra loại tệp và kích thước tệp.
+10. Quản lý API Key ở backend.
+11. Không lưu mật khẩu dạng văn bản thuần.
+12. Không đưa nội dung tư vấn vào log.
+13. Có nhật ký quản trị và truy cập cần thiết.
+14. Có quy trình xử lý sự cố bảo mật.
+15. Có cơ chế thu hồi quyền truy cập khi tài khoản bị khóa.
+
+Phải phân biệt rõ mã hóa khi truyền, mã hóa khi lưu trữ và mã hóa đầu cuối (E2EE).
+
+Không tuyên bố hệ thống có E2EE nếu server hoặc AI vẫn có khả năng đọc nội dung.
+
+Nếu AI cần xử lý nội dung trò chuyện, phải giải thích rõ luồng dữ liệu nào được gửi đến AI, nhà cung cấp nào xử lý, thời gian lưu giữ và cơ chế bảo vệ tương ứng.
+
+Không được tự ý gửi dữ liệu học sinh đến dịch vụ AI bên ngoài khi chưa có cơ sở pháp lý, cấu hình bảo mật và sự đồng ý cần thiết.
+
+---
+
+# XII. GIAO DIỆN VÀ TRẢI NGHIỆM NGƯỜI DÙNG
+
+Định hướng thiết kế:
+- Hiện đại.
+- Tối giản.
+- Thân thiện với học sinh THPT.
+- Không mang cảm giác bệnh viện hoặc phòng khám.
+- Tạo cảm giác an toàn, bình tĩnh và tôn trọng.
+- Responsive hoàn chỉnh.
+- Tối ưu cho điện thoại.
+
+Gợi ý giao diện:
+- Màu chủ đạo xanh dương dịu, xanh ngọc hoặc các tông trung tính.
+- Hạn chế màu đỏ và các hiệu ứng cảnh báo gây căng thẳng.
+- Typography dễ đọc.
+- Khoảng cách thoáng.
+- Animation nhẹ nhàng.
+- Chat UI rõ ràng.
+- Trạng thái kết nối chuyên viên dễ hiểu.
+- Hiển thị thông tin quyền riêng tư trước khi gửi nội dung nhạy cảm.
+
+Các trang chính:
+
+**Học sinh**
+- `/mindcare/`: Trang chủ.
+- `/mindcare/articles`: Danh sách bài viết.
+- `/mindcare/articles/:id`: Chi tiết bài viết.
+- `/mindcare/counseling`: Trung tâm tư vấn.
+- `/mindcare/chat`: Trò chuyện AI.
+- `/mindcare/session/:id`: Phiên tư vấn.
+- `/mindcare/tickets`: Phiếu hỗ trợ của tôi.
+- `/mindcare/privacy`: Quyền riêng tư và điều khoản.
+
+**Chuyên viên**
+- `/mindcare/specialist`: Dashboard.
+- `/mindcare/specialist/tickets`: Hàng đợi phiếu.
+- `/mindcare/specialist/sessions`: Phiên tư vấn.
+- `/mindcare/specialist/profile`: Hồ sơ cá nhân.
+
+**Admin**
+- `/mindcare/admin`: Dashboard.
+- `/mindcare/admin/specialists`: Quản lý chuyên viên.
+- `/mindcare/admin/tickets`: Quản lý phiếu.
+- `/mindcare/admin/articles`: Quản lý bài viết.
+- `/mindcare/admin/settings`: Cấu hình.
+- `/mindcare/admin/logs`: Nhật ký hệ thống.
+
+Có thể điều chỉnh route theo kiến trúc phù hợp, nhưng phải giữ rõ sự phân tách quyền.
+
+---
+
+# XIII. TIÊU CHUẨN TRIỂN KHAI
+
+Không được chỉ tạo giao diện minh họa hoặc các nút bấm không có chức năng.
+
+Mỗi chức năng cần được triển khai theo đúng khả năng của hệ thống.
+
+Nếu một chức năng chưa thể hoàn thiện do thiếu API, khóa truy cập, cấu hình email, Firebase Rules hoặc dịch vụ backend:
+- Không giả lập rằng chức năng đã hoạt động.
+- Ghi rõ phần nào đã hoàn thành.
+- Ghi rõ phần nào còn thiếu.
+- Đề xuất cách cấu hình.
+- Không tự ý sửa tệp bên ngoài `mindcare/`.
+
+Không sử dụng dữ liệu học sinh thật để thử nghiệm.
+
+Tạo dữ liệu mẫu giả lập nếu cần.
+
+Không để lộ thông tin nhạy cảm trong console log.
+
+---
+
+# XIV. QUY TRÌNH LÀM VIỆC BẮT BUỘC
+
+Không được bắt đầu sửa code ngay khi vừa đọc repository.
+
+Hãy làm theo các giai đoạn sau:
+
+## Giai đoạn 1: Khảo sát repository
+
+- Đọc cấu trúc repository.
+- Xác định hệ thống đăng nhập.
+- Xác định Firebase Authentication và Firestore.
+- Xác định cách YTS sử dụng API.
+- Xác định cách hệ thống gọi AI.
+- Xác định cách gửi email.
+- Xác định cơ chế triển khai Netlify.
+- Xác định những gì có thể tái sử dụng mà không chỉnh sửa mã nguồn cũ.
+
+Đầu ra: Báo cáo khảo sát hiện trạng.
+
+## Giai đoạn 2: Thiết kế kiến trúc
+
+Đề xuất:
+- Cấu trúc thư mục `mindcare/`.
+- Kiến trúc frontend/backend.
+- Luồng đăng nhập.
+- Luồng phân quyền.
+- Luồng AI hỗ trợ.
+- Luồng kết nối chuyên viên.
+- Luồng tạo và xử lý phiếu.
+- Luồng email nhắc việc.
+- Cơ chế lưu trữ tạm và xóa nội dung.
+- Sơ đồ dữ liệu.
+- Phương án bảo mật.
+
+Đầu ra: Bản thiết kế kỹ thuật chi tiết.
+
+## Giai đoạn 3: Triển khai theo module
+
+Thực hiện lần lượt:
+
+1. Khởi tạo ứng dụng MindCare.
+2. Xây dựng giao diện và routing.
+3. Xây dựng authentication bridge.
+4. Xây dựng phân quyền Admin, Specialist, Student.
+5. Xây dựng hệ thống bài viết.
+6. Xây dựng AI hỗ trợ ban đầu.
+7. Xây dựng kết nối chuyên viên.
+8. Xây dựng phiếu hỗ trợ.
+9. Xây dựng dashboard Admin và Specialist.
+10. Xây dựng email nhắc việc.
+11. Xây dựng cơ chế lưu trữ tạm và xóa nội dung.
+12. Hoàn thiện bảo mật, kiểm thử và tối ưu.
+
+## Giai đoạn 4: Kiểm thử
+
+Kiểm thử ít nhất các trường hợp:
+
+- Học sinh chưa đăng nhập.
+- Học sinh đã đăng nhập nhưng chưa đồng ý điều khoản.
+- Học sinh truy cập trái phép vào trang Admin.
+- Chuyên viên truy cập phiếu không được phân quyền.
+- Admin tạo tài khoản chuyên viên.
+- Admin khóa tài khoản chuyên viên.
+- AI xử lý tình huống thông thường.
+- AI chuyển tiếp khi học sinh yêu cầu chuyên viên.
+- Không có chuyên viên trực tuyến.
+- Tạo phiếu hỗ trợ thành công.
+- Chuyên viên tiếp nhận và kết thúc phiếu.
+- Phiếu đạt ngưỡng gửi email nhắc việc.
+- Email chỉ chứa thông báo, không có nội dung tư vấn.
+- Nội dung tin nhắn và tệp đính kèm được xóa sau khi kết thúc.
+- Metadata lịch sử vẫn còn.
+- Người dùng không thể truy cập dữ liệu của người khác.
+
+## Giai đoạn 5: Báo cáo bàn giao
+
+Sau khi hoàn thành, cung cấp:
+
+1. Cấu trúc thư mục MindCare.
+2. Các module đã triển khai.
+3. Những chức năng hoạt động thực tế.
+4. Những chức năng còn thiếu.
+5. Các biến môi trường cần cấu hình.
+6. Các API cần bổ sung.
+7. Những yêu cầu tích hợp ngoài `mindcare/`.
+8. Các bước triển khai trên Netlify.
+9. Các bước cấu hình Firebase.
+10. Các bước kiểm thử trước khi đưa vào sử dụng thực tế.
+
+---
+
+# XV. NGUYÊN TẮC RA QUYẾT ĐỊNH
+
+Trong quá trình làm việc:
+
+- Ưu tiên bảo vệ dữ liệu học sinh hơn sự tiện lợi.
+- Ưu tiên khả năng vận hành thực tế hơn giao diện đẹp nhưng không hoạt động.
+- Không tự suy đoán cấu trúc backend.
+- Không tự ý thay đổi kiến trúc YTS hiện tại.
+- Không tạo thêm chức năng vượt phạm vi nếu chưa cần thiết.
+- Không xóa hoặc sửa code cũ để giải quyết lỗi của MindCare.
+- Không tuyên bố bảo mật tuyệt đối.
+- Không tuyên bố xóa dữ liệu hoàn toàn nếu chưa kiểm chứng được.
+- Không để AI thay thế vai trò của chuyên viên tư vấn trong tình huống cần con người hỗ trợ.
+- Mọi thao tác có ảnh hưởng đến dữ liệu thật phải có cơ chế kiểm soát.
+
+**Yêu cầu quan trọng cuối cùng:**
+
+Hãy bắt đầu bằng GIAI ĐOẠN 1: KHẢO SÁT REPOSITORY.
+
+Chỉ đọc và phân tích, chưa chỉnh sửa bất kỳ tệp nào.
+
+Sau khi hoàn thành khảo sát, hãy trình bày báo cáo và đề xuất kiến trúc MindCare để tôi xem xét. Chỉ bắt đầu tạo hoặc chỉnh sửa mã nguồn trong `mindcare/` sau khi tôi đồng ý với phương án kiến trúc.
+
+Nhắc lại: Bạn chỉ có quyền ghi và chỉnh sửa nội dung bên trong `mindcare/`. Mọi tệp khác của YTS phải được giữ nguyên tuyệt đối.

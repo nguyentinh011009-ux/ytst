@@ -1,0 +1,356 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Send, Paperclip, Lock, CheckCircle2 } from 'lucide-react';
+import { RoleGuard } from '../../components/RoleGuard';
+import { SessionStatusText } from '../../components/StatusText';
+import { AttachmentViewer } from '../../components/AttachmentViewer';
+import { mindCareApi, type PurgeSummaryResponse } from '../../services/api';
+import { useAuth } from '../../auth/AuthContext';
+import type { CounselingSession, SessionMessage } from '@shared/types';
+
+function SessionRoomInner() {
+  const { id = '' } = useParams();
+  const { session: authSession } = useAuth();
+  const [session, setSession] = useState<CounselingSession | null>(null);
+  const [messages, setMessages] = useState<SessionMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [purgeSummary, setPurgeSummary] = useState<PurgeSummaryResponse | null>(null);
+
+  // Optional feedback after purge
+  const [rating, setRating] = useState(5);
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackSent, setFeedbackSent] = useState(false);
+
+  const loadRoom = useCallback(async () => {
+    try {
+      const data = await mindCareApi.getSessionDetail(id);
+      setSession(data.session);
+      setMessages(data.messages);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tải phòng tư vấn.');
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadRoom();
+  }, [loadRoom]);
+
+  useEffect(() => {
+    if (!session || session.isLocked || session.purgeStatus === 'purged') return;
+    const timer = window.setInterval(() => {
+      void loadRoom();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [session, loadRoom]);
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!text.trim() || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      await mindCareApi.sendSessionMessage(id, text.trim());
+      setText('');
+      await loadRoom();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể gửi tin nhắn.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    try {
+      await mindCareApi.uploadAttachment('session', id, file);
+      await loadRoom();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tải tệp đính kèm.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleEndSession = async () => {
+    setEnding(true);
+    setError(null);
+    try {
+      const res = await mindCareApi.endSession(id);
+      setSession(res.session);
+      setMessages([]);
+      setPurgeSummary(res.purgeResult);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể kết thúc phiên.');
+    } finally {
+      setEnding(false);
+    }
+  };
+
+  const handleSendFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await mindCareApi.submitFeedback({
+        scopeType: 'session',
+        scopeId: id,
+        rating,
+        comment: feedbackComment
+      });
+      setFeedbackSent(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể gửi đánh giá.');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-10">
+        <div className="h-72 animate-pulse rounded-2xl bg-slate-200/70" />
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-10">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
+          <p className="text-sm text-rose-700">{error || 'Không tìm thấy phiên tư vấn.'}</p>
+          <Link to="/counseling" className="mt-3 inline-block text-sm font-medium text-sky-700 underline">
+            Quay lại mục Tư vấn 1-1
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const isPurged = session.purgeStatus === 'purged' || session.isLocked;
+  const backPath = authSession?.role === 'SPECIALIST' ? '/specialist/sessions' : '/counseling';
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to={backPath}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Quay lại</span>
+        </Link>
+
+        {!isPurged && (
+          <button
+            type="button"
+            disabled={ending}
+            onClick={() => void handleEndSession()}
+            className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-medium text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+          >
+            {ending ? 'Đang xóa dữ liệu phiên...' : 'Kết thúc & xóa nội dung phiên'}
+          </button>
+        )}
+      </div>
+
+      {/* Session Header */}
+      <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-xs text-slate-500 tabular-nums">
+            Mã phiên: {session.sessionCode}
+          </span>
+          <SessionStatusText status={session.status} />
+        </div>
+        <h1 className="mt-1.5 font-display text-xl font-semibold text-slate-900">
+          {session.topic}
+        </h1>
+        <p className="mt-1 text-xs text-slate-600">
+          {session.specialistName
+            ? `Chuyên viên phụ trách: ${session.specialistName}`
+            : 'Đang chờ chuyên viên tiếp nhận... Bạn vẫn có thể để lại lời nhắn hoặc chuyển sang tạo phiếu hỗ trợ.'}
+        </p>
+      </div>
+
+      {error && (
+        <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">
+          {error}
+        </div>
+      )}
+
+      {/* Purged state notice */}
+      {isPurged ? (
+        <div className="mt-5 space-y-5">
+          <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-6">
+            <div className="flex items-start gap-3">
+              <Lock className="mt-0.5 h-5 w-5 shrink-0 text-teal-800" />
+              <div>
+                <h2 className="font-display text-base font-semibold text-slate-900">
+                  Phiên tư vấn đã kết thúc và xóa sạch nội dung tạm thời
+                </h2>
+                <p className="mt-1 text-sm text-slate-700">
+                  Hệ thống đã thực hiện quy trình 9 bước: khóa phiên, xóa toàn bộ tin nhắn mã hóa, xóa tệp đính kèm tạm thời và hủy khóa giải mã phiên (crypto-shredding).
+                </p>
+                <p className="mt-2 font-mono text-xs text-slate-600 tabular-nums">
+                  Đã xóa: {purgeSummary?.deletedMessagesCount ?? session.deletedMessagesCount} tin nhắn ·{' '}
+                  {purgeSummary?.deletedAttachmentsCount ?? session.deletedAttachmentsCount} tệp đính kèm ·{' '}
+                  Thời điểm xóa: {session.purgedAt ? new Date(session.purgedAt).toLocaleString('vi-VN') : 'Vừa xong'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {authSession?.role === 'STUDENT' && !feedbackSent && (
+            <form
+              onSubmit={handleSendFeedback}
+              className="rounded-2xl border border-slate-200 bg-white p-6"
+            >
+              <h3 className="font-display text-base font-semibold text-slate-900">
+                Đánh giá mức độ hữu ích (tùy chọn, không gắn nội dung chat)
+              </h3>
+              <div className="mt-3 flex items-center gap-2">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setRating(star)}
+                    className={`rounded-lg border px-3 py-1.5 font-mono text-sm tabular-nums ${
+                      rating === star
+                        ? 'border-sky-700 bg-sky-700 text-white'
+                        : 'border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    {star} ★
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={2}
+                value={feedbackComment}
+                onChange={(e) => setFeedbackComment(e.target.value)}
+                placeholder="Góp ý ngắn cho dịch vụ tư vấn (không ghi thông tin cá nhân)..."
+                className="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                className="mt-3 rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+              >
+                Gửi đánh giá
+              </button>
+            </form>
+          )}
+
+          {feedbackSent && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Cảm ơn bạn đã gửi đánh giá ẩn danh để MindCare phục vụ tốt hơn.</span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="mt-5 rounded-2xl border border-slate-200 bg-white">
+          <div className="max-h-[420px] min-h-[240px] space-y-3 overflow-y-auto p-5">
+            {messages.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-500">
+                Chưa có tin nhắn. Nội dung trao đổi trong phòng này được mã hóa tạm thời theo khóa riêng của phiên.
+              </p>
+            ) : (
+              messages.map((msg) => {
+                const isSelf =
+                  (authSession?.role === 'STUDENT' && msg.senderRole === 'STUDENT') ||
+                  (authSession?.role === 'SPECIALIST' && msg.senderRole === 'SPECIALIST');
+
+                if (msg.senderRole === 'SYSTEM') {
+                  return (
+                    <div key={msg.id} className="text-center text-xs text-slate-500">
+                      {msg.content}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex ${isSelf ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[82%] rounded-xl px-4 py-3 text-sm ${
+                        isSelf
+                          ? 'bg-sky-700 text-white'
+                          : 'border border-slate-200 bg-slate-50 text-slate-900'
+                      }`}
+                    >
+                      <div
+                        className={`mb-1 text-[11px] ${
+                          isSelf ? 'text-sky-100' : 'text-slate-500'
+                        }`}
+                      >
+                        {msg.senderLabel} ·{' '}
+                        <span className="font-mono tabular-nums">
+                          {new Date(msg.createdAt).toLocaleTimeString('vi-VN', {
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </span>
+                      </div>
+                      <p className="whitespace-pre-line leading-relaxed">{msg.content}</p>
+                      {msg.attachmentMeta && (
+                        <AttachmentViewer meta={msg.attachmentMeta} isPurged={isPurged} />
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <form onSubmit={handleSend} className="flex flex-wrap items-center gap-2 border-t border-slate-200 p-4">
+            {authSession?.activeCapabilities.attachmentsEnabled && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                <Paperclip className="h-4 w-4" />
+                <span>{uploading ? 'Đang mã hóa...' : 'Ảnh/Video'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                  onChange={handleUpload}
+                  disabled={uploading}
+                  className="hidden"
+                />
+              </label>
+            )}
+            <input
+              type="text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Nhập tin nhắn trao đổi 1-1..."
+              maxLength={3000}
+              className="min-w-[200px] flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
+            />
+            <button
+              type="submit"
+              disabled={sending || !text.trim()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+              <span>Gửi</span>
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SessionRoomPage() {
+  return (
+    <RoleGuard allowedRoles={['STUDENT', 'SPECIALIST']}>
+      <SessionRoomInner />
+    </RoleGuard>
+  );
+}
