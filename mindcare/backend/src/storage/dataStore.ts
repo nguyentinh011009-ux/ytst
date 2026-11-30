@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { getFirestoreDb } from '../config/firebaseAdmin.js';
 import type {
@@ -52,10 +53,11 @@ export interface ReminderLockState {
   dailyCount: number;
 }
 
-// Local encrypted attachment directory strictly inside mindcare/backend/.tmp-attachments
-const LOCAL_ATTACHMENTS_DIR = path.resolve(process.cwd(), 'backend/.tmp-attachments');
-// Note: when started from repo root, resolve relative to mindcare/backend
+// Local encrypted attachment directory strictly inside mindcare/backend/.tmp-attachments (or os.tmpdir on serverless)
 function getAttachmentsDir(): string {
+  if (process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), 'mindcare-attachments');
+  }
   const cwd = process.cwd();
   if (cwd.endsWith(`${path.sep}mindcare`) || cwd.endsWith('/mindcare')) {
     return path.resolve(cwd, 'backend/.tmp-attachments');

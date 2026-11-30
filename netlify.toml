@@ -1,0 +1,18 @@
+[build]
+  command = "npm run build:netlify"
+  publish = "_site"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/mindcare/api/*"
+  to = "/.netlify/functions/mindcare-api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/mindcare/*"
+  to = "/mindcare/index.html"
+  status = 200

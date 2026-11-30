@@ -34,11 +34,12 @@ export function createMindCareApp(options?: { serveFrontendDist?: boolean }) {
 
   const configuredBase = (process.env.MINDCARE_BASE_PATH || '/mindcare').trim().replace(/\/+$/, '') || '/mindcare';
 
-  // Mount under configured base path, /mindcare/api, and /api (Netlify/proxy fallbacks)
+  // Mount under configured base path, /mindcare/api, /.netlify/functions/mindcare-api, and /api
   if (configuredBase !== '/mindcare') {
     app.use(`${configuredBase}/api`, apiRouter);
   }
   app.use('/mindcare/api', apiRouter);
+  app.use('/.netlify/functions/mindcare-api', apiRouter);
   app.use('/api', apiRouter);
 
   if (options?.serveFrontendDist) {

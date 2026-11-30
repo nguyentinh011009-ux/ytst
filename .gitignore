@@ -1,0 +1,5 @@
+node_modules/
+mindcare/node_modules/
+_site/
+mindcare/backend/.tmp-attachments/
+.playwright-cli/

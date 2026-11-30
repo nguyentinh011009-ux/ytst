@@ -1,7 +1,10 @@
+import serverless from 'serverless-http';
 import { createMindCareApp } from './app.js';
 
-// Netlify / Serverless adapter helper without adding external adapter dependencies.
-// When deployed via Netlify Functions, map /mindcare/api/* -> /.netlify/functions/mindcare-api
 const app = createMindCareApp({ serveFrontendDist: false });
+
+export const handler = serverless(app, {
+  binary: ['image/*', 'video/*', 'application/octet-stream']
+});
 
 export default app;
