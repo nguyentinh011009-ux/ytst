@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Menu, X, LogOut, ArrowLeft, Shield } from 'lucide-react';
+import { Menu, X, LogOut, ArrowLeft, Shield, AlertTriangle } from 'lucide-react';
 import { useAuth, type PreviewPersona } from '../auth/AuthContext';
+import { resolveYtsRootPath } from '../config/runtime';
 
 const ROLE_LABELS: Record<string, string> = {
   STUDENT: 'Học sinh',
@@ -10,8 +11,9 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { session, health, logoutMindCare, loginAsPreviewPersona, redirectToYtsLogin } = useAuth();
+  const { session, health, apiReachable, logoutMindCare, loginAsPreviewPersona, redirectToYtsLogin } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const ytsIndexHref = `${resolveYtsRootPath()}index.html`;
 
   const navItems =
     session?.role === 'ADMIN'
@@ -227,6 +229,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
+      {!apiReachable && (
+        <div className="border-b border-amber-200 bg-amber-50">
+          <div className="mx-auto flex max-w-6xl items-start gap-2.5 px-4 py-2.5 text-xs leading-relaxed text-amber-950">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <strong className="font-semibold">Chế độ giao diện tĩnh (chưa kết nối máy chủ API MindCare): </strong>
+              Máy chủ lưu trữ hiện tại chỉ phục vụ tệp tĩnh nên chưa thể tải dữ liệu trực tiếp, trò chuyện AI, gửi phiếu hay tư vấn 1-1. Để kích hoạt đầy đủ, hãy triển khai backend Node.js / Netlify Functions và cấu hình <code className="rounded bg-amber-100 px-1 font-mono">VITE_API_ORIGIN</code> khi build.
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1">{children}</main>
 
       <footer className="mt-12 border-t border-slate-200 bg-white">
@@ -244,7 +258,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               Quyền riêng tư & xóa dữ liệu
             </Link>
             <a
-              href="/index.html"
+              href={ytsIndexHref}
               className="inline-flex items-center gap-1 text-slate-600 underline underline-offset-4 hover:text-slate-900"
             >
               <ArrowLeft className="h-3.5 w-3.5" />

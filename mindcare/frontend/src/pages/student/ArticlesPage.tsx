@@ -12,6 +12,7 @@ export function ArticlesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     mindCareApi
@@ -23,6 +24,7 @@ export function ArticlesPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(null);
     mindCareApi
       .listArticles({
         categoryId: activeCategory || undefined,
@@ -31,8 +33,11 @@ export function ArticlesPage() {
       .then((res) => {
         if (active) setArticles(res.articles);
       })
-      .catch(() => {
-        if (active) setArticles([]);
+      .catch((err) => {
+        if (active) {
+          setArticles([]);
+          setLoadError(err instanceof Error ? err.message : 'Chưa thể tải danh sách bài viết.');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -113,6 +118,10 @@ export function ArticlesPage() {
           {[1, 2, 3].map((n) => (
             <div key={n} className="h-64 animate-pulse rounded-xl bg-slate-200/70" />
           ))}
+        </div>
+      ) : loadError ? (
+        <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
+          {loadError}
         </div>
       ) : articles.length === 0 ? (
         <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8 text-center">

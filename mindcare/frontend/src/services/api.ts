@@ -1,4 +1,5 @@
 import { getMindCareFirebaseAuth } from '../config/firebase';
+import { getMindCareApiBase } from '../config/runtime';
 import type {
   AIChatResponse,
   AIChatTurn,
@@ -95,7 +96,7 @@ async function request<T>(
     }
   }
 
-  const res = await fetch(`/mindcare/api${path}`, {
+  const res = await fetch(`${getMindCareApiBase()}${path}`, {
     method: options.method || 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined
@@ -105,10 +106,25 @@ async function request<T>(
   const data = isJson ? await res.json() : null;
 
   if (!res.ok) {
+    if (!isJson && (res.status === 404 || res.status === 405)) {
+      throw new ApiError(
+        'Máy chủ API MindCare chưa chạy tại địa chỉ này (static hosting cần trỏ VITE_API_ORIGIN tới backend Node.js).',
+        res.status,
+        'API_UNREACHABLE_STATIC_HOST'
+      );
+    }
     throw new ApiError(
       data?.error || `Lỗi kết nối (${res.status}).`,
       res.status,
       data?.code
+    );
+  }
+
+  if (!isJson) {
+    throw new ApiError(
+      'Phản hồi không phải API JSON (máy chủ static đang phục vụ trang HTML thay cho backend).',
+      502,
+      'API_UNREACHABLE_STATIC_HOST'
     );
   }
 
@@ -305,22 +321,32 @@ export const mindCareApi = {
     const token = await getActiveBearerToken();
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch(`/mindcare/api/counseling/attachments/${scopeType}/${encodeURIComponent(scopeId)}`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: formData
-    });
-    const data = await res.json();
+    const res = await fetch(
+      `${getMindCareApiBase()}/counseling/attachments/${scopeType}/${encodeURIComponent(scopeId)}`,
+      {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        body: formData
+      }
+    );
+    const isJson = res.headers.get('content-type')?.includes('application/json');
+    const data = isJson ? await res.json() : null;
     if (!res.ok) {
       throw new ApiError(data?.error || 'Không thể tải tệp lên.', res.status);
+    }
+    if (!isJson || !data) {
+      throw new ApiError('Máy chủ API MindCare chưa sẵn sàng để nhận tệp.', 502, 'API_UNREACHABLE_STATIC_HOST');
     }
     return data as { attachmentId: string; messageId: string; mediaKind: 'image' | 'video' };
   },
   fetchAttachmentObjectUrl: async (attachmentId: string): Promise<{ url: string; mimeType: string }> => {
     const token = await getActiveBearerToken();
-    const res = await fetch(`/mindcare/api/counseling/attachments/${encodeURIComponent(attachmentId)}/content`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined
-    });
+    const res = await fetch(
+      `${getMindCareApiBase()}/counseling/attachments/${encodeURIComponent(attachmentId)}/content`,
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined
+      }
+    );
     if (!res.ok) {
       throw new ApiError('Tệp tạm thời đã bị xóa hoặc không có quyền truy cập.', res.status);
     }

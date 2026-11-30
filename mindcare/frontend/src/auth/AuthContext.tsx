@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { getMindCareFirebaseAuth } from '../config/firebase';
+import { resolveMindCareBasePath, resolveYtsRootPath } from '../config/runtime';
 import {
   getPreviewToken,
   mindCareApi,
@@ -18,6 +19,7 @@ export type PreviewPersona =
 
 interface AuthContextValue {
   loading: boolean;
+  apiReachable: boolean;
   health: HealthStatus | null;
   session: AuthSessionResponse | null;
   authError: string | null;
@@ -31,15 +33,19 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
+  const [apiReachable, setApiReachable] = useState(true);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [session, setSession] = useState<AuthSessionResponse | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const loadSession = useCallback(async () => {
     setAuthError(null);
+    let healthOk = false;
     try {
       const healthData = await mindCareApi.getHealth();
+      healthOk = true;
       setHealth(healthData);
+      setApiReachable(true);
 
       const auth = getMindCareFirebaseAuth();
       const hasFirebaseUser = Boolean(auth?.currentUser);
@@ -56,6 +62,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(null);
       if (getPreviewToken()) {
         setPreviewToken(null);
+      }
+      if (!healthOk) {
+        setHealth(null);
+        setApiReachable(false);
       }
       setAuthError(err instanceof Error ? err.message : 'Không thể xác thực phiên truy cập.');
     } finally {
@@ -89,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setPreviewToken(token);
         const sessionData = await mindCareApi.getSession();
         setSession(sessionData);
+        setApiReachable(true);
         return sessionData;
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Không thể đăng nhập thử nghiệm.');
@@ -115,7 +126,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const redirectToYtsLogin = useCallback(() => {
-    const target = `/login.html?redirect=${encodeURIComponent('/mindcare/')}`;
+    const ytsRoot = resolveYtsRootPath();
+    const mcBase = `${resolveMindCareBasePath()}/`;
+    const target = `${ytsRoot}login.html?redirect=${encodeURIComponent(mcBase)}`;
     window.location.assign(target);
   }, []);
 
@@ -123,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         loading,
+        apiReachable,
         health,
         session,
         authError,

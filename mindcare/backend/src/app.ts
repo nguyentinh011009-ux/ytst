@@ -17,7 +17,9 @@ export function createMindCareApp(options?: { serveFrontendDist?: boolean }) {
   app.use(
     cors({
       origin: true,
-      credentials: false
+      credentials: false,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization']
     })
   );
   app.use(express.json({ limit: '1mb' }));
@@ -30,7 +32,12 @@ export function createMindCareApp(options?: { serveFrontendDist?: boolean }) {
   apiRouter.use('/specialist', specialistRouter);
   apiRouter.use('/admin', adminRouter);
 
-  // Mount under both /mindcare/api (production/proxy) and /api (Netlify rewrite fallback)
+  const configuredBase = (process.env.MINDCARE_BASE_PATH || '/mindcare').trim().replace(/\/+$/, '') || '/mindcare';
+
+  // Mount under configured base path, /mindcare/api, and /api (Netlify/proxy fallbacks)
+  if (configuredBase !== '/mindcare') {
+    app.use(`${configuredBase}/api`, apiRouter);
+  }
   app.use('/mindcare/api', apiRouter);
   app.use('/api', apiRouter);
 
@@ -43,10 +50,14 @@ export function createMindCareApp(options?: { serveFrontendDist?: boolean }) {
     const distDir = candidates.find((p) => fs.existsSync(path.join(p, 'index.html')));
 
     if (distDir) {
-      app.use('/mindcare', express.static(distDir));
-      app.get(/^\/mindcare(\/.*)?$/, (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'));
-      });
+      const mountPaths = configuredBase === '/mindcare' ? ['/mindcare'] : [configuredBase, '/mindcare'];
+      for (const base of mountPaths) {
+        app.use(base, express.static(distDir));
+        const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        app.get(new RegExp(`^${escaped}(\\/.*)?$`), (_req, res) => {
+          res.sendFile(path.join(distDir, 'index.html'));
+        });
+      }
     }
   }
 

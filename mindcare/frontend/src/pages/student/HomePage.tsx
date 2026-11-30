@@ -15,10 +15,11 @@ import { useAuth } from '../../auth/AuthContext';
 import type { Article, Category } from '@shared/types';
 
 export function HomePage() {
-  const { session } = useAuth();
+  const { session, apiReachable } = useAuth();
   const [featuredArticles, setFeaturedArticles] = useState<Article[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -30,9 +31,11 @@ export function HomePage() {
         if (!active) return;
         setFeaturedArticles(articlesRes.articles.slice(0, 3));
         setCategories(catsRes.categories);
+        setLoadError(null);
       })
-      .catch(() => {
-        // Silent fallback to empty sections
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(err instanceof Error ? err.message : 'Chưa thể kết nối tới thư viện bài viết.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -198,6 +201,10 @@ export function HomePage() {
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-60 animate-pulse rounded-xl bg-slate-200/70" />
             ))}
+          </div>
+        ) : loadError || !apiReachable ? (
+          <div className="mt-4 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+            {loadError || 'Chưa kết nối được máy chủ API MindCare để tải danh sách bài viết.'}
           </div>
         ) : (
           <div className="mt-4 grid gap-4 md:grid-cols-3">
