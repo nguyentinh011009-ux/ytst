@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Send, Paperclip, Lock, CheckCircle2 } from 'lucide-react';
-import { RoleGuard } from '../../components/RoleGuard';
+import { SpecialistGuard, StudentGuard } from '../../components/RoleGuard';
 import { SessionStatusText } from '../../components/StatusText';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
 import { mindCareApi, type PurgeSummaryResponse } from '../../services/api';
 import { useAuth } from '../../auth/AuthContext';
 import type { CounselingSession, SessionMessage } from '@shared/types';
+import type { PortalKind } from '../../services/firestoreDirect';
 
-function SessionRoomInner() {
+function SessionRoomInner({ portal }: { portal: PortalKind }) {
   const { id = '' } = useParams();
   const { session: authSession } = useAuth();
   const [session, setSession] = useState<CounselingSession | null>(null);
@@ -21,14 +22,13 @@ function SessionRoomInner() {
   const [ending, setEnding] = useState(false);
   const [purgeSummary, setPurgeSummary] = useState<PurgeSummaryResponse | null>(null);
 
-  // Optional feedback after purge
   const [rating, setRating] = useState(5);
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
 
   const loadRoom = useCallback(async () => {
     try {
-      const data = await mindCareApi.getSessionDetail(id);
+      const data = await mindCareApi.getSessionDetail(id, portal);
       setSession(data.session);
       setMessages(data.messages);
       setError(null);
@@ -37,7 +37,7 @@ function SessionRoomInner() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, portal]);
 
   useEffect(() => {
     void loadRoom();
@@ -57,7 +57,7 @@ function SessionRoomInner() {
     setSending(true);
     setError(null);
     try {
-      await mindCareApi.sendSessionMessage(id, text.trim());
+      await mindCareApi.sendSessionMessage(id, text.trim(), portal);
       setText('');
       await loadRoom();
     } catch (err) {
@@ -87,7 +87,7 @@ function SessionRoomInner() {
     setEnding(true);
     setError(null);
     try {
-      const res = await mindCareApi.endSession(id);
+      const res = await mindCareApi.endSession(id, portal);
       setSession(res.session);
       setMessages([]);
       setPurgeSummary(res.purgeResult);
@@ -113,6 +113,8 @@ function SessionRoomInner() {
     }
   };
 
+  const backPath = portal === 'specialist' ? '/chuyen-vien/sessions' : '/counseling';
+
   if (loading) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-10">
@@ -124,10 +126,10 @@ function SessionRoomInner() {
   if (!session) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-10">
-        <div className="rounded-xl border border-slate-200 bg-white p-6">
+        <div className="yts-form-card p-6">
           <p className="text-sm text-rose-700">{error || 'Không tìm thấy phiên tư vấn.'}</p>
-          <Link to="/counseling" className="mt-3 inline-block text-sm font-medium text-sky-700 underline">
-            Quay lại mục Tư vấn 1-1
+          <Link to={backPath} className="mt-3 inline-block text-sm font-semibold text-[#0062ff] underline">
+            Quay lại
           </Link>
         </div>
       </div>
@@ -135,14 +137,13 @@ function SessionRoomInner() {
   }
 
   const isPurged = session.purgeStatus === 'purged' || session.isLocked;
-  const backPath = authSession?.role === 'SPECIALIST' ? '/specialist/sessions' : '/counseling';
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto max-w-4xl px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to={backPath}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Quay lại</span>
@@ -153,22 +154,21 @@ function SessionRoomInner() {
             type="button"
             disabled={ending}
             onClick={() => void handleEndSession()}
-            className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-medium text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+            className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
           >
             {ending ? 'Đang xóa dữ liệu phiên...' : 'Kết thúc & xóa nội dung phiên'}
           </button>
         )}
       </div>
 
-      {/* Session Header */}
-      <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-xs text-slate-500 tabular-nums">
             Mã phiên: {session.sessionCode}
           </span>
           <SessionStatusText status={session.status} />
         </div>
-        <h1 className="mt-1.5 font-display text-xl font-semibold text-slate-900">
+        <h1 className="mt-1.5 font-display text-xl font-bold text-slate-900">
           {session.topic}
         </h1>
         <p className="mt-1 text-xs text-slate-600">
@@ -179,39 +179,36 @@ function SessionRoomInner() {
       </div>
 
       {error && (
-        <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">
+        <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">
           {error}
         </div>
       )}
 
-      {/* Purged state notice */}
       {isPurged ? (
         <div className="mt-5 space-y-5">
           <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-6">
             <div className="flex items-start gap-3">
               <Lock className="mt-0.5 h-5 w-5 shrink-0 text-teal-800" />
               <div>
-                <h2 className="font-display text-base font-semibold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900">
                   Phiên tư vấn đã kết thúc và xóa sạch nội dung tạm thời
                 </h2>
                 <p className="mt-1 text-sm text-slate-700">
-                  Hệ thống đã thực hiện quy trình 9 bước: khóa phiên, xóa toàn bộ tin nhắn mã hóa, xóa tệp đính kèm tạm thời và hủy khóa giải mã phiên (crypto-shredding).
+                  Hệ thống đã thực hiện quy trình 9 bước: khóa phiên, xóa toàn bộ tin nhắn mã hóa, xóa tệp đính kèm tạm thời và hủy khóa giải mã phiên.
                 </p>
                 <p className="mt-2 font-mono text-xs text-slate-600 tabular-nums">
                   Đã xóa: {purgeSummary?.deletedMessagesCount ?? session.deletedMessagesCount} tin nhắn ·{' '}
-                  {purgeSummary?.deletedAttachmentsCount ?? session.deletedAttachmentsCount} tệp đính kèm ·{' '}
-                  Thời điểm xóa: {session.purgedAt ? new Date(session.purgedAt).toLocaleString('vi-VN') : 'Vừa xong'}
+                  {purgeSummary?.deletedAttachmentsCount ?? session.deletedAttachmentsCount} tệp ·{' '}
+                  Thời điểm xóa:{' '}
+                  {session.purgedAt ? new Date(session.purgedAt).toLocaleString('vi-VN') : 'Vừa xong'}
                 </p>
               </div>
             </div>
           </div>
 
-          {authSession?.role === 'STUDENT' && !feedbackSent && (
-            <form
-              onSubmit={handleSendFeedback}
-              className="rounded-2xl border border-slate-200 bg-white p-6"
-            >
-              <h3 className="font-display text-base font-semibold text-slate-900">
+          {portal === 'student' && !feedbackSent && (
+            <form onSubmit={handleSendFeedback} className="yts-form-card p-6">
+              <h3 className="font-display text-base font-bold text-slate-900">
                 Đánh giá mức độ hữu ích (tùy chọn, không gắn nội dung chat)
               </h3>
               <div className="mt-3 flex items-center gap-2">
@@ -222,7 +219,7 @@ function SessionRoomInner() {
                     onClick={() => setRating(star)}
                     className={`rounded-lg border px-3 py-1.5 font-mono text-sm tabular-nums ${
                       rating === star
-                        ? 'border-sky-700 bg-sky-700 text-white'
+                        ? 'border-[#0062ff] bg-[#0062ff] text-white'
                         : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
@@ -235,12 +232,9 @@ function SessionRoomInner() {
                 value={feedbackComment}
                 onChange={(e) => setFeedbackComment(e.target.value)}
                 placeholder="Góp ý ngắn cho dịch vụ tư vấn (không ghi thông tin cá nhân)..."
-                className="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
-              <button
-                type="submit"
-                className="mt-3 rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-              >
+              <button type="submit" className="yts-btn-primary mt-3 px-4 py-2 text-sm">
                 Gửi đánh giá
               </button>
             </form>
@@ -254,7 +248,7 @@ function SessionRoomInner() {
           )}
         </div>
       ) : (
-        <div className="mt-5 rounded-2xl border border-slate-200 bg-white">
+        <div className="mt-5 rounded-2xl border border-slate-200 bg-white shadow-xs">
           <div className="max-h-[420px] min-h-[240px] space-y-3 overflow-y-auto p-5">
             {messages.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-500">
@@ -263,8 +257,8 @@ function SessionRoomInner() {
             ) : (
               messages.map((msg) => {
                 const isSelf =
-                  (authSession?.role === 'STUDENT' && msg.senderRole === 'STUDENT') ||
-                  (authSession?.role === 'SPECIALIST' && msg.senderRole === 'SPECIALIST');
+                  (portal === 'student' && msg.senderRole === 'STUDENT') ||
+                  (portal === 'specialist' && msg.senderRole === 'SPECIALIST');
 
                 if (msg.senderRole === 'SYSTEM') {
                   return (
@@ -282,13 +276,13 @@ function SessionRoomInner() {
                     <div
                       className={`max-w-[82%] rounded-xl px-4 py-3 text-sm ${
                         isSelf
-                          ? 'bg-sky-700 text-white'
+                          ? 'bg-[#0062ff] text-white'
                           : 'border border-slate-200 bg-slate-50 text-slate-900'
                       }`}
                     >
                       <div
                         className={`mb-1 text-[11px] ${
-                          isSelf ? 'text-sky-100' : 'text-slate-500'
+                          isSelf ? 'text-blue-100' : 'text-slate-500'
                         }`}
                       >
                         {msg.senderLabel} ·{' '}
@@ -310,9 +304,12 @@ function SessionRoomInner() {
             )}
           </div>
 
-          <form onSubmit={handleSend} className="flex flex-wrap items-center gap-2 border-t border-slate-200 p-4">
+          <form
+            onSubmit={handleSend}
+            className="flex flex-wrap items-center gap-2 border-t border-slate-200 p-4"
+          >
             {authSession?.activeCapabilities.attachmentsEnabled && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                 <Paperclip className="h-4 w-4" />
                 <span>{uploading ? 'Đang mã hóa...' : 'Ảnh/Video'}</span>
                 <input
@@ -330,12 +327,12 @@ function SessionRoomInner() {
               onChange={(e) => setText(e.target.value)}
               placeholder="Nhập tin nhắn trao đổi 1-1..."
               maxLength={3000}
-              className="min-w-[200px] flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
+              className="min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
             />
             <button
               type="submit"
               disabled={sending || !text.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              className="yts-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 text-sm disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               <span>Gửi</span>
@@ -347,10 +344,17 @@ function SessionRoomInner() {
   );
 }
 
-export function SessionRoomPage() {
+export function SessionRoomPage({ portal = 'student' }: { portal?: 'student' | 'specialist' }) {
+  if (portal === 'specialist') {
+    return (
+      <SpecialistGuard>
+        <SessionRoomInner portal="specialist" />
+      </SpecialistGuard>
+    );
+  }
   return (
-    <RoleGuard allowedRoles={['STUDENT', 'SPECIALIST']}>
-      <SessionRoomInner />
-    </RoleGuard>
+    <StudentGuard>
+      <SessionRoomInner portal="student" />
+    </StudentGuard>
   );
 }

@@ -72,15 +72,15 @@ function AdminTicketsInner() {
           Chưa có phiếu hỗ trợ nào trong hệ thống.
         </div>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600">
+        <div className="mt-6 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <table className="yts-admin-table min-w-[760px] text-sm">
+            <thead>
               <tr>
-                <th className="px-4 py-3 font-medium">Mã phiếu</th>
-                <th className="px-4 py-3 font-medium">Chủ đề & Ưu tiên</th>
-                <th className="px-4 py-3 font-medium">Trạng thái</th>
-                <th className="px-4 py-3 font-medium">Chuyên viên</th>
-                <th className="px-4 py-3 font-medium">Phân công</th>
+                <th>Mã phiếu</th>
+                <th>Chủ đề & Ưu tiên</th>
+                <th>Trạng thái</th>
+                <th>Chuyên viên</th>
+                <th>Phân công</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

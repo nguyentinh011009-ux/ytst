@@ -43,7 +43,7 @@ function SpecialistSessionsInner() {
     setError(null);
     try {
       await mindCareApi.acceptSession(sessionId);
-      navigate(`/session/${sessionId}`);
+      navigate(`/chuyen-vien/session/${sessionId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tiếp nhận phiên.');
       setBusyId(null);
@@ -131,7 +131,7 @@ function SpecialistSessionsInner() {
                   {isMine && ses.status === 'active' && (
                     <>
                       <Link
-                        to={`/session/${ses.id}`}
+                        to={`/chuyen-vien/session/${ses.id}`}
                         className="rounded-lg bg-teal-700 px-4 py-2 text-xs font-medium text-white hover:bg-teal-800"
                       >
                         Vào phòng trò chuyện

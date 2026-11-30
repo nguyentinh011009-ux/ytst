@@ -1,6 +1,17 @@
-import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import {
+  BrowserRouter,
+  HashRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate
+} from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext';
 import { Layout } from './components/Layout';
+import { SpecialistShell } from './components/SpecialistShell';
+import { AdminShell } from './components/AdminShell';
 import { resolveMindCareBasePath } from './config/runtime';
 import { HomePage } from './pages/student/HomePage';
 import { ArticlesPage } from './pages/student/ArticlesPage';
@@ -21,40 +32,202 @@ import { AdminArticlesPage } from './pages/admin/AdminArticlesPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminLogsPage } from './pages/admin/AdminLogsPage';
 
-const useHashRouter = import.meta.env.VITE_ROUTER_MODE === 'hash';
+const useHashRouter =
+  import.meta.env.VITE_ROUTER_MODE === 'hash' ||
+  (typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io'));
+
+function PortalQueryRedirect() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const portal = params.get('portal');
+    if (portal === 'admin' && !location.pathname.startsWith('/admin')) {
+      navigate('/admin', { replace: true });
+    } else if (
+      (portal === 'chuyen-vien' || portal === 'specialist') &&
+      !location.pathname.startsWith('/chuyen-vien')
+    ) {
+      navigate('/chuyen-vien', { replace: true });
+    }
+  }, [location.pathname, navigate]);
+
+  return null;
+}
 
 function MindCareRoutes() {
   return (
-    <Layout>
+    <>
+      <PortalQueryRedirect />
       <Routes>
-        {/* Student & Public Routes */}
-        <Route path="/" element={<HomePage />} />
-        <Route path="/articles" element={<ArticlesPage />} />
-        <Route path="/articles/:id" element={<ArticleDetailPage />} />
-        <Route path="/chat" element={<AIChatPage />} />
-        <Route path="/counseling" element={<CounselingHubPage />} />
-        <Route path="/session/:id" element={<SessionRoomPage />} />
-        <Route path="/tickets" element={<TicketsPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
+        {/* Separated Admin Portal (/mindcare/admin/*) */}
+        <Route
+          path="/admin"
+          element={
+            <AdminShell>
+              <AdminDashboardPage />
+            </AdminShell>
+          }
+        />
+        <Route
+          path="/admin/specialists"
+          element={
+            <AdminShell>
+              <AdminSpecialistsPage />
+            </AdminShell>
+          }
+        />
+        <Route
+          path="/admin/tickets"
+          element={
+            <AdminShell>
+              <AdminTicketsPage />
+            </AdminShell>
+          }
+        />
+        <Route
+          path="/admin/articles"
+          element={
+            <AdminShell>
+              <AdminArticlesPage />
+            </AdminShell>
+          }
+        />
+        <Route
+          path="/admin/settings"
+          element={
+            <AdminShell>
+              <AdminSettingsPage />
+            </AdminShell>
+          }
+        />
+        <Route
+          path="/admin/logs"
+          element={
+            <AdminShell>
+              <AdminLogsPage />
+            </AdminShell>
+          }
+        />
 
-        {/* Specialist Routes */}
-        <Route path="/specialist" element={<SpecialistDashboardPage />} />
-        <Route path="/specialist/tickets" element={<SpecialistTicketsPage />} />
-        <Route path="/specialist/sessions" element={<SpecialistSessionsPage />} />
-        <Route path="/specialist/profile" element={<SpecialistProfilePage />} />
+        {/* Separated Specialist Portal (/mindcare/chuyen-vien/*) */}
+        <Route
+          path="/chuyen-vien"
+          element={
+            <SpecialistShell>
+              <SpecialistDashboardPage />
+            </SpecialistShell>
+          }
+        />
+        <Route
+          path="/chuyen-vien/sessions"
+          element={
+            <SpecialistShell>
+              <SpecialistSessionsPage />
+            </SpecialistShell>
+          }
+        />
+        <Route
+          path="/chuyen-vien/session/:id"
+          element={
+            <SpecialistShell>
+              <SessionRoomPage portal="specialist" />
+            </SpecialistShell>
+          }
+        />
+        <Route
+          path="/chuyen-vien/tickets"
+          element={
+            <SpecialistShell>
+              <SpecialistTicketsPage />
+            </SpecialistShell>
+          }
+        />
+        <Route
+          path="/chuyen-vien/profile"
+          element={
+            <SpecialistShell>
+              <SpecialistProfilePage />
+            </SpecialistShell>
+          }
+        />
 
-        {/* Admin Routes */}
-        <Route path="/admin" element={<AdminDashboardPage />} />
-        <Route path="/admin/specialists" element={<AdminSpecialistsPage />} />
-        <Route path="/admin/tickets" element={<AdminTicketsPage />} />
-        <Route path="/admin/articles" element={<AdminArticlesPage />} />
-        <Route path="/admin/settings" element={<AdminSettingsPage />} />
-        <Route path="/admin/logs" element={<AdminLogsPage />} />
+        {/* Legacy /specialist aliases -> redirect cleanly into /chuyen-vien */}
+        <Route path="/specialist" element={<Navigate to="/chuyen-vien" replace />} />
+        <Route path="/specialist/sessions" element={<Navigate to="/chuyen-vien/sessions" replace />} />
+        <Route path="/specialist/tickets" element={<Navigate to="/chuyen-vien/tickets" replace />} />
+        <Route path="/specialist/profile" element={<Navigate to="/chuyen-vien/profile" replace />} />
 
-        {/* Fallback */}
+        {/* Separated Student & Public Portal (/mindcare/*) */}
+        <Route
+          path="/"
+          element={
+            <Layout>
+              <HomePage />
+            </Layout>
+          }
+        />
+        <Route
+          path="/articles"
+          element={
+            <Layout>
+              <ArticlesPage />
+            </Layout>
+          }
+        />
+        <Route
+          path="/articles/:id"
+          element={
+            <Layout>
+              <ArticleDetailPage />
+            </Layout>
+          }
+        />
+        <Route
+          path="/chat"
+          element={
+            <Layout>
+              <AIChatPage />
+            </Layout>
+          }
+        />
+        <Route
+          path="/counseling"
+          element={
+            <Layout>
+              <CounselingHubPage />
+            </Layout>
+          }
+        />
+        <Route
+          path="/session/:id"
+          element={
+            <Layout>
+              <SessionRoomPage portal="student" />
+            </Layout>
+          }
+        />
+        <Route
+          path="/tickets"
+          element={
+            <Layout>
+              <TicketsPage />
+            </Layout>
+          }
+        />
+        <Route
+          path="/privacy"
+          element={
+            <Layout>
+              <PrivacyPage />
+            </Layout>
+          }
+        />
+
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </Layout>
+    </>
   );
 }
 

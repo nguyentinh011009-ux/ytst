@@ -1,30 +1,34 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { getMindCareFirebaseAuth } from '../config/firebase';
+import {
+  getMindCareFirebaseAuth,
+  mapFirebaseAuthError,
+  sendMindCarePasswordReset,
+  signInWithEmailPassword,
+  signInWithGooglePopup
+} from '../config/firebase';
 import { resolveMindCareBasePath, resolveYtsRootPath } from '../config/runtime';
 import {
-  getPreviewToken,
+  inferCurrentPortalFromLocation,
   mindCareApi,
-  setPreviewToken,
   type HealthStatus
 } from '../services/api';
+import type { PortalKind } from '../services/firestoreDirect';
 import type { AuthSessionResponse } from '@shared/types';
-
-export type PreviewPersona =
-  | 'student_fresh'
-  | 'student_consented'
-  | 'specialist_1'
-  | 'specialist_2'
-  | 'admin';
 
 interface AuthContextValue {
   loading: boolean;
-  apiReachable: boolean;
   health: HealthStatus | null;
   session: AuthSessionResponse | null;
   authError: string | null;
-  refreshSession: () => Promise<void>;
-  loginAsPreviewPersona: (persona: PreviewPersona) => Promise<AuthSessionResponse | null>;
+  authErrorCode: string | null;
+  firebaseUserEmail: string | null;
+  activePortal: PortalKind;
+  setActivePortal: (portal: PortalKind) => void;
+  refreshSession: (portal?: PortalKind) => Promise<void>;
+  loginWithGoogle: (portal?: PortalKind) => Promise<void>;
+  loginWithEmailPassword: (email: string, password: string, portal?: PortalKind) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
   logoutMindCare: () => Promise<void>;
   redirectToYtsLogin: () => void;
 }
@@ -33,56 +37,71 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
-  const [apiReachable, setApiReachable] = useState(true);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [session, setSession] = useState<AuthSessionResponse | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
+  const [firebaseUserEmail, setFirebaseUserEmail] = useState<string | null>(null);
+  const [activePortal, setActivePortalState] = useState<PortalKind>(() =>
+    inferCurrentPortalFromLocation()
+  );
+  const portalRef = useRef<PortalKind>(activePortal);
 
-  const loadSession = useCallback(async () => {
+  const loadSession = useCallback(async (explicitPortal?: PortalKind) => {
+    const portal = explicitPortal || portalRef.current || inferCurrentPortalFromLocation();
     setAuthError(null);
-    let healthOk = false;
+    setAuthErrorCode(null);
+
     try {
       const healthData = await mindCareApi.getHealth();
-      healthOk = true;
       setHealth(healthData);
-      setApiReachable(true);
 
       const auth = getMindCareFirebaseAuth();
-      const hasFirebaseUser = Boolean(auth?.currentUser);
-      const hasPreviewToken = Boolean(getPreviewToken());
+      const user = auth?.currentUser || null;
+      setFirebaseUserEmail(user?.email || null);
 
-      if (!hasFirebaseUser && !hasPreviewToken) {
+      if (!user) {
         setSession(null);
         return;
       }
 
-      const sessionData = await mindCareApi.getSession();
+      const sessionData = await mindCareApi.getSession(portal);
       setSession(sessionData);
     } catch (err) {
       setSession(null);
-      if (getPreviewToken()) {
-        setPreviewToken(null);
-      }
-      if (!healthOk) {
-        setHealth(null);
-        setApiReachable(false);
-      }
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : null;
+      setAuthErrorCode(code || null);
       setAuthError(err instanceof Error ? err.message : 'Không thể xác thực phiên truy cập.');
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const setActivePortal = useCallback(
+    (portal: PortalKind) => {
+      if (portalRef.current === portal) return;
+      portalRef.current = portal;
+      setActivePortalState(portal);
+      setLoading(true);
+      void loadSession(portal);
+    },
+    [loadSession]
+  );
+
   useEffect(() => {
     const auth = getMindCareFirebaseAuth();
     let unsub: (() => void) | undefined;
 
     if (auth) {
-      unsub = onAuthStateChanged(auth, () => {
-        void loadSession();
+      unsub = onAuthStateChanged(auth, (user) => {
+        setFirebaseUserEmail(user?.email || null);
+        void loadSession(portalRef.current);
       });
     } else {
-      void loadSession();
+      void loadSession(portalRef.current);
     }
 
     return () => {
@@ -90,29 +109,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadSession]);
 
-  const loginAsPreviewPersona = useCallback(
-    async (persona: PreviewPersona): Promise<AuthSessionResponse | null> => {
+  const loginWithGoogle = useCallback(
+    async (portal?: PortalKind) => {
+      const targetPortal = portal || portalRef.current;
+      portalRef.current = targetPortal;
+      setActivePortalState(targetPortal);
       setLoading(true);
       setAuthError(null);
+      setAuthErrorCode(null);
       try {
-        const { token } = await mindCareApi.previewLogin(persona);
-        setPreviewToken(token);
-        const sessionData = await mindCareApi.getSession();
-        setSession(sessionData);
-        setApiReachable(true);
-        return sessionData;
+        await signInWithGooglePopup();
+        await loadSession(targetPortal);
       } catch (err) {
-        setAuthError(err instanceof Error ? err.message : 'Không thể đăng nhập thử nghiệm.');
-        return null;
-      } finally {
+        setSession(null);
+        setAuthError(mapFirebaseAuthError(err));
         setLoading(false);
       }
     },
-    []
+    [loadSession]
   );
 
+  const loginWithEmailPassword = useCallback(
+    async (email: string, password: string, portal?: PortalKind) => {
+      const targetPortal = portal || portalRef.current;
+      portalRef.current = targetPortal;
+      setActivePortalState(targetPortal);
+      setLoading(true);
+      setAuthError(null);
+      setAuthErrorCode(null);
+      try {
+        await signInWithEmailPassword(email, password);
+        await loadSession(targetPortal);
+      } catch (err) {
+        setSession(null);
+        setAuthError(mapFirebaseAuthError(err));
+        setLoading(false);
+      }
+    },
+    [loadSession]
+  );
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    await sendMindCarePasswordReset(email);
+  }, []);
+
   const logoutMindCare = useCallback(async () => {
-    setPreviewToken(null);
     const auth = getMindCareFirebaseAuth();
     if (auth?.currentUser) {
       try {
@@ -121,8 +162,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
     }
+    setFirebaseUserEmail(null);
     setSession(null);
     setAuthError(null);
+    setAuthErrorCode(null);
   }, []);
 
   const redirectToYtsLogin = useCallback(() => {
@@ -136,12 +179,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         loading,
-        apiReachable,
         health,
         session,
         authError,
+        authErrorCode,
+        firebaseUserEmail,
+        activePortal,
+        setActivePortal,
         refreshSession: loadSession,
-        loginAsPreviewPersona,
+        loginWithGoogle,
+        loginWithEmailPassword,
+        sendPasswordReset,
         logoutMindCare,
         redirectToYtsLogin
       }}

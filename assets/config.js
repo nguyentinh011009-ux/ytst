@@ -10,6 +10,9 @@ const firebaseConfig = {
 };
 
 // Khởi tạo Firebase
+if (typeof window !== 'undefined') {
+  window.__YTS_FIREBASE_CONFIG__ = firebaseConfig;
+}
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 // Bạn chưa dùng đến Authentication trong app.js nên tạm thời chưa cần khởi tạo auth ở đây

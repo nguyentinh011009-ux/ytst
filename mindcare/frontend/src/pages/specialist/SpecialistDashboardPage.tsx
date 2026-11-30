@@ -154,80 +154,80 @@ function SpecialistDashboardInner() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        {/* Waiting 1-1 Sessions */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Phiên 1-1 gần đây
-            </h2>
-            <Link to="/specialist/sessions" className="text-xs font-medium text-sky-700 hover:underline">
-              Quản lý phiên 1-1
-            </Link>
-          </div>
-          {sessions.length === 0 ? (
-            <p className="mt-4 text-sm text-slate-500">Chưa có phiên tư vấn nào.</p>
-          ) : (
-            <div className="mt-4 space-y-2.5">
-              {sessions.slice(0, 5).map((ses) => (
-                <Link
-                  key={ses.id}
-                  to={`/specialist/sessions`}
-                  className="block rounded-xl border border-slate-200 p-3.5 hover:border-sky-300"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs text-slate-500 tabular-nums">
-                      {ses.sessionCode}
-                    </span>
-                    <SessionStatusText status={ses.status} />
-                  </div>
-                  <p className="mt-1 text-sm font-medium text-slate-900">{ses.topic}</p>
-                </Link>
-              ))}
+          {/* Waiting 1-1 Sessions */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-bold text-slate-900">
+                Phiên 1-1 gần đây
+              </h2>
+              <Link to="/chuyen-vien/sessions" className="text-xs font-semibold text-[#0062ff] hover:underline">
+                Quản lý phiên 1-1
+              </Link>
             </div>
-          )}
-        </section>
-
-        {/* Queue Tickets */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Phiếu hỗ trợ cần chú ý
-            </h2>
-            <Link
-              to="/specialist/tickets"
-              className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline"
-            >
-              <span>Mở danh sách phiếu</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          {tickets.length === 0 ? (
-            <p className="mt-4 text-sm text-slate-500">Chưa có phiếu hỗ trợ trong hàng chờ.</p>
-          ) : (
-            <div className="mt-4 space-y-2.5">
-              {tickets.slice(0, 5).map((tk) => (
-                <Link
-                  key={tk.id}
-                  to={`/specialist/tickets?ticketId=${encodeURIComponent(tk.id)}`}
-                  className="block rounded-xl border border-slate-200 p-3.5 hover:border-sky-300"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+            {sessions.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">Chưa có phiên tư vấn nào.</p>
+            ) : (
+              <div className="mt-4 space-y-2.5">
+                {sessions.slice(0, 5).map((ses) => (
+                  <Link
+                    key={ses.id}
+                    to="/chuyen-vien/sessions"
+                    className="block rounded-xl border border-slate-200 p-3.5 hover:border-[#0062ff]/50"
+                  >
+                    <div className="flex items-center justify-between">
                       <span className="font-mono text-xs text-slate-500 tabular-nums">
-                        {tk.ticketCode}
+                        {ses.sessionCode}
                       </span>
-                      <PriorityText priority={tk.priority} />
+                      <SessionStatusText status={ses.status} />
                     </div>
-                    <TicketStatusText status={tk.status} />
-                  </div>
-                  <p className="mt-1 text-sm font-medium text-slate-900">{tk.topic}</p>
-                </Link>
-              ))}
+                    <p className="mt-1 text-sm font-medium text-slate-900">{ses.topic}</p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Queue Tickets */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-bold text-slate-900">
+                Phiếu hỗ trợ cần chú ý
+              </h2>
+              <Link
+                to="/chuyen-vien/tickets"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0062ff] hover:underline"
+              >
+                <span>Mở danh sách phiếu</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
-          )}
-        </section>
+            {tickets.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">Chưa có phiếu hỗ trợ trong hàng chờ.</p>
+            ) : (
+              <div className="mt-4 space-y-2.5">
+                {tickets.slice(0, 5).map((tk) => (
+                  <Link
+                    key={tk.id}
+                    to={`/chuyen-vien/tickets?ticketId=${encodeURIComponent(tk.id)}`}
+                    className="block rounded-xl border border-slate-200 p-3.5 hover:border-[#0062ff]/50"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-slate-500 tabular-nums">
+                          {tk.ticketCode}
+                        </span>
+                        <PriorityText priority={tk.priority} />
+                      </div>
+                      <TicketStatusText status={tk.status} />
+                    </div>
+                    <p className="mt-1 text-sm font-medium text-slate-900">{tk.topic}</p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
-    </div>
   );
 }
 

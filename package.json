@@ -7,7 +7,7 @@
     "start": "node server.js",
     "build": "node --check server.js && node --check netlify/functions/lookup.js",
     "lint": "node --check server.js && node --check netlify/functions/lookup.js",
-    "build:netlify": "npm --prefix mindcare ci --ignore-scripts && npm --prefix mindcare run build && node mindcare/scripts/assemble-netlify.mjs"
+    "build:netlify": "npm --prefix mindcare ci --ignore-scripts && VITE_ROUTER_MODE=hash npm --prefix mindcare run build && node mindcare/scripts/assemble-netlify.mjs"
   },
   "dependencies": {
     "crypto-js": "^4.2.0",

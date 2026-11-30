@@ -47,7 +47,7 @@ function SpecialistTicketsInner() {
 
   const loadDetail = useCallback(async (id: string) => {
     try {
-      const res = await mindCareApi.getTicketDetail(id);
+      const res = await mindCareApi.getTicketDetail(id, 'specialist');
       setSelectedTicket(res.ticket);
       setMessages(res.messages);
       setError(null);
@@ -72,7 +72,7 @@ function SpecialistTicketsInner() {
     setError(null);
     setNotice(null);
     try {
-      const res = await mindCareApi.updateTicketStatus(selectedId, nextStatus);
+      const res = await mindCareApi.updateTicketStatus(selectedId, nextStatus, 'specialist');
       setSelectedTicket(res.ticket);
       if (res.purgeResult) {
         setMessages([]);
@@ -97,7 +97,7 @@ function SpecialistTicketsInner() {
     setBusy(true);
     setError(null);
     try {
-      await mindCareApi.sendTicketMessage(selectedId, reply.trim());
+      await mindCareApi.sendTicketMessage(selectedId, reply.trim(), 'specialist');
       setReply('');
       await loadDetail(selectedId);
     } catch (err) {

@@ -105,10 +105,10 @@ function AdminSpecialistsInner() {
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
         <form
           onSubmit={handleCreate}
-          className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-5"
+          className="yts-form-card p-5 lg:col-span-5"
         >
-          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-slate-900">
-            <UserPlus className="h-4 w-4 text-sky-700" />
+          <h2 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+            <UserPlus className="h-4 w-4 text-[#0062ff]" />
             <span>Thêm chuyên viên mới</span>
           </h2>
           <div className="mt-4 space-y-3">
@@ -123,12 +123,12 @@ function AdminSpecialistsInner() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="VD: ThS. Lê Thu Hà"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label htmlFor="spec-email" className="block text-xs font-medium text-slate-700">
-                Email công việc (nhận lời mời & nhắc phiếu chờ)
+                Email công việc (đăng nhập cổng Chuyên viên)
               </label>
               <input
                 id="spec-email"
@@ -137,7 +137,7 @@ function AdminSpecialistsInner() {
                 value={workEmail}
                 onChange={(e) => setWorkEmail(e.target.value)}
                 placeholder="chuyenvien@vts-mindcare.edu.vn"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -150,7 +150,7 @@ function AdminSpecialistsInner() {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -163,15 +163,15 @@ function AdminSpecialistsInner() {
                 required
                 value={specialty}
                 onChange={(e) => setSpecialty(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              className="yts-btn-primary w-full px-4 py-2.5 text-sm disabled:opacity-50"
             >
-              {submitting ? 'Đang tạo tài khoản...' : 'Tạo chuyên viên (không mật khẩu)'}
+              {submitting ? 'Đang lưu...' : 'Lưu & Cấp quyền chuyên viên'}
             </button>
           </div>
         </form>

@@ -1,84 +1,61 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Menu, X, LogOut, ArrowLeft, Shield, AlertTriangle } from 'lucide-react';
-import { useAuth, type PreviewPersona } from '../auth/AuthContext';
+import { Menu, X, LogOut, ArrowLeft } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
 import { resolveYtsRootPath } from '../config/runtime';
+import { YTS_SCHOOL_LOGO_URL } from './RoleGuard';
 
-const ROLE_LABELS: Record<string, string> = {
-  STUDENT: 'Học sinh',
-  SPECIALIST: 'Chuyên viên',
-  ADMIN: 'Quản trị viên'
-};
+const STUDENT_NAV_ITEMS = [
+  { to: '/', label: 'Trang chủ', end: true },
+  { to: '/articles', label: 'Thư viện tâm lý' },
+  { to: '/chat', label: 'Trò chuyện AI' },
+  { to: '/counseling', label: 'Tư vấn 1-1' },
+  { to: '/tickets', label: 'Phiếu hỗ trợ' }
+];
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { session, health, apiReachable, logoutMindCare, loginAsPreviewPersona, redirectToYtsLogin } = useAuth();
+  const { session, logoutMindCare, loginWithGoogle } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const ytsIndexHref = `${resolveYtsRootPath()}index.html`;
-
-  const navItems =
-    session?.role === 'ADMIN'
-      ? [
-          { to: '/admin', label: 'Tổng quan', end: true },
-          { to: '/admin/specialists', label: 'Chuyên viên' },
-          { to: '/admin/tickets', label: 'Phiếu hỗ trợ' },
-          { to: '/admin/articles', label: 'Bài viết' },
-          { to: '/admin/settings', label: 'Cấu hình' }
-        ]
-      : session?.role === 'SPECIALIST'
-        ? [
-            { to: '/specialist', label: 'Bảng điều phối', end: true },
-            { to: '/specialist/sessions', label: 'Phiên 1-1' },
-            { to: '/specialist/tickets', label: 'Phiếu hỗ trợ' },
-            { to: '/specialist/profile', label: 'Trạng thái' },
-            { to: '/articles', label: 'Thư viện' }
-          ]
-        : [
-            { to: '/', label: 'Trang chủ', end: true },
-            { to: '/articles', label: 'Bài viết' },
-            { to: '/chat', label: 'Trò chuyện AI' },
-            { to: '/counseling', label: 'Tư vấn 1-1' },
-            { to: '/tickets', label: 'Phiếu hỗ trợ' }
-          ];
-
-  const primaryAction =
-    session?.role === 'ADMIN'
-      ? { to: '/admin/logs', label: 'Nhật ký' }
-      : session?.role === 'SPECIALIST'
-        ? { to: '/specialist/tickets', label: 'Tiếp nhận phiếu' }
-        : { to: '/privacy', label: 'Quyền riêng tư' };
+  const isStudentSignedIn = session?.role === 'STUDENT';
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-          {/* Zone 1: Wordmark */}
-          <Link
-            to="/"
-            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-slate-900"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-700 font-display text-sm font-bold text-white">
-              MC
-            </span>
-            <span className="font-display text-base font-semibold tracking-tight whitespace-nowrap">
-              YTS MindCare
-            </span>
+    <div className="flex min-h-screen flex-col bg-[#f8fafc] text-[#1e293b]">
+      {/* Synchronized YTS Glass Header */}
+      <header className="yts-glass-header sticky top-0 z-40">
+        <div className="mx-auto flex h-[68px] max-w-6xl items-center justify-between gap-4 px-4">
+          <Link to="/" className="flex shrink-0 items-center gap-3 whitespace-nowrap">
+            <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-white shadow-xs ring-1 ring-slate-200/70">
+              <img
+                src={YTS_SCHOOL_LOGO_URL}
+                alt="Logo Trường THPT Võ Thị Sáu"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <div className="flex flex-col leading-tight">
+              <span className="hidden text-[11px] font-bold tracking-wide text-[#64748b] uppercase sm:block">
+                Trường THPT Võ Thị Sáu · BRVT
+              </span>
+              <span className="yts-title-bottom text-base tracking-[2px] sm:text-lg">
+                PHÒNG Y TẾ · MINDCARE
+              </span>
+            </div>
           </Link>
 
-          {/* Zone 2: Single-line navigation links */}
           <nav
-            aria-label="Điều hướng chính MindCare"
-            className="hidden items-center gap-1 md:flex"
+            aria-label="Điều hướng học sinh MindCare"
+            className="hidden items-center gap-1 lg:flex"
           >
-            {navItems.map((item) => (
+            {STUDENT_NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                  `shrink-0 whitespace-nowrap rounded-[10px] px-3 py-2 text-sm font-semibold transition ${
                     isActive
-                      ? 'bg-sky-50 text-sky-800'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#f1f5f9] text-[#0062ff]'
+                      : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0062ff]'
                   }`
                 }
               >
@@ -87,21 +64,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
 
-          {/* Zone 3: Single primary action / user menu */}
-          <div className="hidden shrink-0 items-center gap-2.5 md:flex">
-            {session ? (
+          <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
+            {isStudentSignedIn ? (
               <>
                 <Link
-                  to={primaryAction.to}
-                  className="shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                  to="/privacy"
+                  className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-[#1e293b] transition hover:border-[#0062ff]/40"
                 >
-                  {primaryAction.label}
+                  {session.displayName}
                 </Link>
                 <button
                   type="button"
                   onClick={() => void logoutMindCare()}
-                  title={`Đăng xuất (${session.displayName})`}
-                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                  title="Đăng xuất tài khoản học sinh"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                 >
                   <LogOut className="h-4 w-4" />
                   <span>Thoát</span>
@@ -110,38 +86,38 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ) : (
               <button
                 type="button"
-                onClick={redirectToYtsLogin}
-                className="shrink-0 whitespace-nowrap rounded-lg bg-sky-700 px-3.5 py-1.5 text-sm font-medium text-white transition hover:bg-sky-800"
+                onClick={() => void loginWithGoogle('student')}
+                className="yts-btn-primary shrink-0 whitespace-nowrap px-4 py-2 text-sm"
               >
                 Đăng nhập YTS
               </button>
             )}
           </div>
 
-          {/* Mobile toggle */}
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 md:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 lg:hidden"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
-        {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
+          <div className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
             <nav className="flex flex-col gap-1">
-              {navItems.map((item) => (
+              {STUDENT_NAV_ITEMS.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   end={item.end}
                   onClick={() => setMobileOpen(false)}
                   className={({ isActive }) =>
-                    `rounded-lg px-3 py-2 text-sm font-medium ${
-                      isActive ? 'bg-sky-50 text-sky-800' : 'text-slate-700 hover:bg-slate-50'
+                    `rounded-xl px-3.5 py-2.5 text-sm font-semibold ${
+                      isActive
+                        ? 'bg-blue-50 text-[#0062ff]'
+                        : 'text-slate-700 hover:bg-slate-50'
                     }`
                   }
                 >
@@ -149,20 +125,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </NavLink>
               ))}
               <Link
-                to={primaryAction.to}
+                to="/privacy"
                 onClick={() => setMobileOpen(false)}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
-                {primaryAction.label}
+                Quyền riêng tư & xóa dữ liệu
               </Link>
-              {session ? (
+              <a
+                href={ytsIndexHref}
+                className="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Quay lại Cổng Y tế số
+              </a>
+              {isStudentSignedIn ? (
                 <button
                   type="button"
                   onClick={() => {
                     setMobileOpen(false);
                     void logoutMindCare();
                   }}
-                  className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-700 hover:bg-rose-50"
+                  className="mt-1 flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold text-rose-700 hover:bg-rose-50"
                 >
                   <LogOut className="h-4 w-4" />
                   <span>Đăng xuất ({session.displayName})</span>
@@ -170,10 +152,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
               ) : (
                 <button
                   type="button"
-                  onClick={redirectToYtsLogin}
-                  className="mt-1 rounded-lg bg-sky-700 px-3 py-2 text-sm font-medium text-white"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    void loginWithGoogle('student');
+                  }}
+                  className="yts-btn-primary mt-1 px-4 py-2.5 text-sm"
                 >
-                  Đăng nhập Y tế số
+                  Đăng nhập Google YTS
                 </button>
               )}
             </nav>
@@ -181,88 +166,34 @@ export function Layout({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      {/* Honest runtime mode & active role context strip */}
-      {(session || health?.allowPreviewAuth) && (
-        <div className="border-b border-slate-200 bg-slate-100/70">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-xs text-slate-600">
-            <div className="flex flex-wrap items-center gap-2">
-              <Shield className="h-3.5 w-3.5 text-teal-700" />
-              {session ? (
-                <span>
-                  Đang truy cập: <strong className="font-medium text-slate-900">{session.displayName}</strong> · Vai trò {ROLE_LABELS[session.role] || session.role}
-                  {session.mode === 'preview' ? ' · Chế độ xem trước nội bộ' : ''}
-                </span>
-              ) : (
-                <span>Chế độ xem trước nội bộ (chưa kết nối Firebase Admin)</span>
-              )}
-            </div>
-
-            {health?.allowPreviewAuth && (
-              <div className="flex flex-wrap items-center gap-2">
-                <label
-                  htmlFor="preview-persona-switcher"
-                  className="whitespace-nowrap text-slate-500"
-                >
-                  Đổi vai trò:
-                </label>
-                <select
-                  id="preview-persona-switcher"
-                  value=""
-                  onChange={(e) => {
-                    const val = e.target.value as PreviewPersona | '';
-                    if (val) {
-                      void loginAsPreviewPersona(val);
-                    }
-                  }}
-                  className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-800"
-                >
-                  <option value="">Chọn nhanh...</option>
-                  <option value="student_consented">Học sinh (Đã đồng ý)</option>
-                  <option value="student_fresh">Học sinh mới (Chưa đồng ý)</option>
-                  <option value="specialist_1">Chuyên viên 1 (Cô Minh Anh)</option>
-                  <option value="specialist_2">Chuyên viên 2 (Thầy Hoàng Nam)</option>
-                  <option value="admin">Quản trị viên (Admin)</option>
-                </select>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {!apiReachable && (
-        <div className="border-b border-amber-200 bg-amber-50">
-          <div className="mx-auto flex max-w-6xl items-start gap-2.5 px-4 py-2.5 text-xs leading-relaxed text-amber-950">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-            <div>
-              <strong className="font-semibold">Chế độ giao diện tĩnh (chưa kết nối máy chủ API MindCare): </strong>
-              Máy chủ lưu trữ hiện tại chỉ phục vụ tệp tĩnh nên chưa thể tải dữ liệu trực tiếp, trò chuyện AI, gửi phiếu hay tư vấn 1-1. Để kích hoạt đầy đủ, hãy triển khai backend Node.js / Netlify Functions và cấu hình <code className="rounded bg-amber-100 px-1 font-mono">VITE_API_ORIGIN</code> khi build.
-            </div>
-          </div>
-        </div>
-      )}
-
       <main className="flex-1">{children}</main>
 
-      <footer className="mt-12 border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-medium text-slate-700">
-              YTS MindCare · Phòng Y tế & Tổ Tư vấn Tâm lý Trường THPT Võ Thị Sáu - BRVT
-            </p>
-            <p className="mt-1">
-              Nội dung trên cổng chỉ nhằm hỗ trợ tâm lý học đường và giáo dục sức khỏe, không thay thế chẩn đoán y khoa hay cấp cứu khẩn cấp (111 / 115).
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-4">
-            <Link to="/privacy" className="text-slate-600 underline underline-offset-4 hover:text-slate-900">
-              Quyền riêng tư & xóa dữ liệu
+      {/* Synchronized Dark YTS Footer (Student-only links) */}
+      <footer className="yts-footer mt-16 px-4 py-12 text-center">
+        <div className="mx-auto max-w-5xl">
+          <h3 className="font-display text-lg font-bold text-white">
+            Phòng Y tế & Tổ Tư vấn Tâm lý · YTS MindCare
+          </h3>
+          <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300">
+            Tầng trệt - Tòa B3, Trường THPT Võ Thị Sáu - Bà Rịa - Vũng Tàu, Ấp Hiệp Hòa, Xã Đất Đỏ, Thành phố Hồ Chí Minh.
+          </p>
+          <p className="mx-auto mt-1.5 max-w-2xl text-xs text-slate-400">
+            Thông tin trên chuyên trang chỉ hỗ trợ tâm lý học đường, không thay thế chẩn đoán y khoa hay cấp cứu khẩn cấp (111 / 115).
+          </p>
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-5 text-xs">
+            <Link
+              to="/privacy"
+              className="font-medium text-sky-300 underline underline-offset-4 hover:text-white"
+            >
+              Quyền riêng tư & Xóa dữ liệu
             </Link>
             <a
               href={ytsIndexHref}
-              className="inline-flex items-center gap-1 text-slate-600 underline underline-offset-4 hover:text-slate-900"
+              className="inline-flex items-center gap-1.5 font-medium text-sky-300 underline underline-offset-4 hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Quay lại Y tế số</span>
+              <span>Quay lại Y tế số VTS</span>
             </a>
           </div>
         </div>

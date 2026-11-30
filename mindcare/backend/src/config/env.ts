@@ -1,8 +1,39 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const EPHEMERAL_KEK = crypto.randomBytes(32).toString('hex');
 const EPHEMERAL_PSEUDO_SECRET = crypto.randomBytes(32).toString('hex');
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+const FALLBACK_ADMIN_EMAILS = [
+  'nguyentinh011009@gmail.com',
+  'tomizy09icloud@gmail.com',
+  'nguyenthixuandongvts@gmail.com',
+  'yte.thptvothisaubrvt@gmail.com',
+  'nguyentinh52009@gmail.com'
+];
+
+function readRootAuthCheckEmails(): string[] {
+  const candidates = [
+    path.resolve(process.cwd(), 'assets/auth-check.js'),
+    path.resolve(process.cwd(), '../assets/auth-check.js')
+  ];
+  for (const filePath of candidates) {
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const block = raw.match(/ALLOWED_ADMIN_EMAILS\s*=\s*\[([\s\S]*?)\]/);
+      if (!block?.[1]) continue;
+      const emails = Array.from(block[1].matchAll(/["']([^"']+@[^"']+)["']/g)).map((m) =>
+        m[1].trim().toLowerCase()
+      );
+      if (emails.length > 0) return emails;
+    } catch {
+      // try next path
+    }
+  }
+  return FALLBACK_ADMIN_EMAILS;
+}
 
 export interface MindCareEnv {
   port: number;
@@ -25,9 +56,12 @@ let cachedEnv: MindCareEnv | null = null;
 export function getEnv(): MindCareEnv {
   if (cachedEnv) return cachedEnv;
 
-  const adminEmailsRaw =
-    process.env.MINDCARE_ADMIN_EMAILS ||
-    'nguyentinh011009@gmail.com,tomizy09icloud@gmail.com,nguyenthixuandongvts@gmail.com,yte.thptvothisaubrvt@gmail.com,nguyentinh52009@gmail.com';
+  const adminEmailsFromEnv = (process.env.MINDCARE_ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const adminEmails =
+    adminEmailsFromEnv.length > 0 ? adminEmailsFromEnv : readRootAuthCheckEmails();
 
   const firebaseServiceAccountRaw = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
 
@@ -38,10 +72,7 @@ export function getEnv(): MindCareEnv {
     kekSecret: (process.env.MINDCARE_KEK || '').trim() || EPHEMERAL_KEK,
     pseudoSecret: (process.env.MINDCARE_PSEUDO_SECRET || '').trim() || EPHEMERAL_PSEUDO_SECRET,
     sessionSecret: (process.env.MINDCARE_SESSION_SECRET || '').trim() || EPHEMERAL_SESSION_SECRET,
-    adminEmails: adminEmailsRaw
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean),
+    adminEmails,
     appUrl: (process.env.MINDCARE_APP_URL || 'http://localhost:3100/mindcare').replace(/\/$/, ''),
     allowPreviewAuth:
       process.env.MINDCARE_ALLOW_PREVIEW_AUTH !== 'false' && !firebaseServiceAccountRaw,

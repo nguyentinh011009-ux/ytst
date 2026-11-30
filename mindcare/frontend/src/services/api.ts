@@ -1,5 +1,6 @@
 import { getMindCareFirebaseAuth } from '../config/firebase';
 import { getMindCareApiBase } from '../config/runtime';
+import { firestoreDirect, type PortalKind } from './firestoreDirect';
 import type {
   AIChatResponse,
   AIChatTurn,
@@ -22,47 +23,31 @@ import type {
   TicketStatus
 } from '@shared/types';
 
-const PREVIEW_TOKEN_STORAGE_KEY = 'mindcare_preview_token';
-
-let inMemoryPreviewToken: string | null = null;
-
-export function setPreviewToken(token: string | null): void {
-  inMemoryPreviewToken = token;
-  try {
-    if (token) {
-      sessionStorage.setItem(PREVIEW_TOKEN_STORAGE_KEY, token);
-    } else {
-      sessionStorage.removeItem(PREVIEW_TOKEN_STORAGE_KEY);
-    }
-  } catch {
-    // ignore sessionStorage restrictions
-  }
+export interface HealthStatus {
+  ok: boolean;
+  storeMode: 'firestore' | 'preview' | 'direct_firestore';
+  firebaseConfigured: boolean;
+  aiConfigured: boolean;
+  emailConfigured: boolean;
+  allowPreviewAuth: boolean;
+  attachmentsEnabled: boolean;
 }
 
-export function getPreviewToken(): string | null {
-  if (inMemoryPreviewToken) return inMemoryPreviewToken;
-  try {
-    const stored = sessionStorage.getItem(PREVIEW_TOKEN_STORAGE_KEY);
-    if (stored) {
-      inMemoryPreviewToken = stored;
-      return stored;
-    }
-  } catch {
-    // ignore
-  }
-  return null;
+export interface ConsentPolicyPayload {
+  policy: ConsentVersion;
+  operatingHoursText: string;
+  afterHoursNotice: string;
+  emergencyContacts: AdminSettings['emergencyContacts'];
 }
 
-export async function getActiveBearerToken(): Promise<string | null> {
-  const auth = getMindCareFirebaseAuth();
-  if (auth?.currentUser) {
-    try {
-      return await auth.currentUser.getIdToken();
-    } catch {
-      // fall through
-    }
-  }
-  return getPreviewToken();
+export interface PurgeSummaryResponse {
+  scopeType: 'session' | 'ticket';
+  scopeId: string;
+  purgeStatus: PurgeStatus;
+  deletedMessagesCount: number;
+  deletedAttachmentsCount: number;
+  keyDeleted: boolean;
+  purgedAt: string;
 }
 
 export class ApiError extends Error {
@@ -74,6 +59,79 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+export async function getActiveBearerToken(): Promise<string | null> {
+  const auth = getMindCareFirebaseAuth();
+  if (auth?.currentUser) {
+    try {
+      return await auth.currentUser.getIdToken();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function inferCurrentPortalFromLocation(): PortalKind {
+  if (typeof window === 'undefined') return 'student';
+  const hashPath = (window.location.hash || '').replace(/^#/, '');
+  const fullPath = `${window.location.pathname} ${hashPath}`;
+  if (fullPath.includes('/admin')) return 'admin';
+  if (fullPath.includes('/chuyen-vien') || fullPath.includes('/specialist')) return 'specialist';
+  return 'student';
+}
+
+let cachedTransportPromise: Promise<{ mode: 'backend_api' | 'direct_firestore'; health: HealthStatus }> | null =
+  null;
+
+async function resolveTransport(): Promise<{
+  mode: 'backend_api' | 'direct_firestore';
+  health: HealthStatus;
+}> {
+  if (cachedTransportPromise) return cachedTransportPromise;
+
+  const shouldProbeBackend =
+    import.meta.env.DEV ||
+    Boolean((import.meta.env.VITE_API_ORIGIN || '').trim()) ||
+    import.meta.env.VITE_ENABLE_BACKEND_PROBE === 'true';
+
+  cachedTransportPromise = (async () => {
+    if (shouldProbeBackend) {
+      try {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 1800);
+        const res = await fetch(`${getMindCareApiBase()}/auth/health`, {
+          signal: controller.signal
+        }).finally(() => window.clearTimeout(timeout));
+
+        const isJson = res.headers.get('content-type')?.includes('application/json');
+        if (res.ok && isJson) {
+          const health = (await res.json()) as HealthStatus;
+          if (health?.ok && health.storeMode === 'firestore') {
+            return { mode: 'backend_api' as const, health };
+          }
+        }
+      } catch {
+        // Backend API unavailable: use direct Firestore fuprjaiq
+      }
+    }
+
+    return {
+      mode: 'direct_firestore' as const,
+      health: {
+        ok: true,
+        storeMode: 'direct_firestore' as const,
+        firebaseConfigured: true,
+        aiConfigured: true,
+        emailConfigured: false,
+        allowPreviewAuth: false,
+        attachmentsEnabled: false
+      }
+    };
+  })();
+
+  return cachedTransportPromise;
 }
 
 async function request<T>(
@@ -106,13 +164,6 @@ async function request<T>(
   const data = isJson ? await res.json() : null;
 
   if (!res.ok) {
-    if (!isJson && (res.status === 404 || res.status === 405)) {
-      throw new ApiError(
-        'Máy chủ API MindCare chưa chạy tại địa chỉ này (static hosting cần trỏ VITE_API_ORIGIN tới backend Node.js).',
-        res.status,
-        'API_UNREACHABLE_STATIC_HOST'
-      );
-    }
     throw new ApiError(
       data?.error || `Lỗi kết nối (${res.status}).`,
       res.status,
@@ -120,81 +171,91 @@ async function request<T>(
     );
   }
 
-  if (!isJson) {
-    throw new ApiError(
-      'Phản hồi không phải API JSON (máy chủ static đang phục vụ trang HTML thay cho backend).',
-      502,
-      'API_UNREACHABLE_STATIC_HOST'
-    );
-  }
-
   return data as T;
 }
 
-export interface HealthStatus {
-  ok: boolean;
-  storeMode: 'firestore' | 'preview';
-  firebaseConfigured: boolean;
-  aiConfigured: boolean;
-  emailConfigured: boolean;
-  allowPreviewAuth: boolean;
-  attachmentsEnabled: boolean;
-}
-
-export interface ConsentPolicyPayload {
-  policy: ConsentVersion;
-  operatingHoursText: string;
-  afterHoursNotice: string;
-  emergencyContacts: AdminSettings['emergencyContacts'];
-}
-
-export interface PurgeSummaryResponse {
-  scopeType: 'session' | 'ticket';
-  scopeId: string;
-  purgeStatus: PurgeStatus;
-  deletedMessagesCount: number;
-  deletedAttachmentsCount: number;
-  keyDeleted: boolean;
-  purgedAt: string;
-}
-
 export const mindCareApi = {
-  // Auth & Consent
-  getHealth: () => request<HealthStatus>('/auth/health', { auth: false }),
-  previewLogin: (persona: 'student_fresh' | 'student_consented' | 'specialist_1' | 'specialist_2' | 'admin') =>
-    request<{ token: string }>('/auth/preview-login', {
-      method: 'POST',
-      body: { persona },
-      auth: false
-    }),
-  getSession: () => request<AuthSessionResponse>('/auth/session'),
-  getConsentPolicy: () => request<ConsentPolicyPayload>('/auth/consent-policy', { auth: false }),
-  submitConsent: (purposes: {
+  getHealth: async (): Promise<HealthStatus> => {
+    const { health } = await resolveTransport();
+    return health;
+  },
+
+  getSession: async (portal?: PortalKind): Promise<AuthSessionResponse | null> => {
+    const activePortal = portal || inferCurrentPortalFromLocation();
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      const auth = getMindCareFirebaseAuth();
+      if (!auth?.currentUser) return null;
+      return request<AuthSessionResponse>('/auth/session');
+    }
+    return firestoreDirect.resolveSessionByPortal(activePortal);
+  },
+
+  getConsentPolicy: async (): Promise<ConsentPolicyPayload> => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<ConsentPolicyPayload>('/auth/consent-policy', { auth: false });
+    }
+    return firestoreDirect.getConsentPolicy();
+  },
+
+  submitConsent: async (purposes: {
     psychologicalDataProcessing: true;
     aiInitialSupport: boolean;
     specialistHandoff: boolean;
-  }) =>
-    request<{ ok: true }>('/auth/consent', {
-      method: 'POST',
-      body: purposes
-    }),
+  }) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ok: true }>('/auth/consent', {
+        method: 'POST',
+        body: purposes
+      });
+    }
+    return firestoreDirect.submitConsent(purposes);
+  },
 
   // Articles & Categories
-  listCategories: () => request<{ categories: Category[] }>('/articles/categories', { auth: false }),
-  listArticles: (params?: { q?: string; categoryId?: string; featured?: boolean }) => {
-    const qs = new URLSearchParams();
-    if (params?.q) qs.set('q', params.q);
-    if (params?.categoryId) qs.set('categoryId', params.categoryId);
-    if (params?.featured) qs.set('featured', 'true');
-    const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return request<{ articles: Article[] }>(`/articles${suffix}`, { auth: false });
+  listCategories: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ categories: Category[] }>('/articles/categories', { auth: false });
+    }
+    return firestoreDirect.listCategories();
   },
-  getArticle: (id: string) =>
-    request<{ article: Article; related: Article[] }>(`/articles/${encodeURIComponent(id)}`, {
-      auth: false
-    }),
-  listAdminArticles: () => request<{ articles: Article[] }>('/articles/admin/all'),
-  saveArticle: (payload: {
+
+  listArticles: async (params?: { q?: string; categoryId?: string; featured?: boolean }) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      const qs = new URLSearchParams();
+      if (params?.q) qs.set('q', params.q);
+      if (params?.categoryId) qs.set('categoryId', params.categoryId);
+      if (params?.featured) qs.set('featured', 'true');
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request<{ articles: Article[] }>(`/articles${suffix}`, { auth: false });
+    }
+    return firestoreDirect.listArticles(params);
+  },
+
+  getArticle: async (id: string) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ article: Article; related: Article[] }>(
+        `/articles/${encodeURIComponent(id)}`,
+        { auth: false }
+      );
+    }
+    return firestoreDirect.getArticle(id);
+  },
+
+  listAdminArticles: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ articles: Article[] }>('/articles/admin/all');
+    }
+    return firestoreDirect.listAdminArticles();
+  },
+
+  saveArticle: async (payload: {
     id?: string;
     title: string;
     categoryId: string;
@@ -206,118 +267,219 @@ export const mindCareApi = {
     coverVariant: string;
     references: string[];
     disclaimer: string;
-  }) =>
-    request<{ article: Article }>('/articles', {
-      method: 'POST',
-      body: payload
-    }),
-  deleteArticle: (id: string) =>
-    request<{ ok: true }>(`/articles/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
-    }),
+  }) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ article: Article }>('/articles', {
+        method: 'POST',
+        body: payload
+      });
+    }
+    return firestoreDirect.saveArticle(payload);
+  },
+
+  deleteArticle: async (id: string) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ok: true }>(`/articles/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      });
+    }
+    return firestoreDirect.deleteArticle(id);
+  },
 
   // AI Support
-  sendAIChat: (message: string, history: AIChatTurn[]) =>
-    request<AIChatResponse>('/ai/chat', {
-      method: 'POST',
-      body: { message, history }
-    }),
+  sendAIChat: async (message: string, history: AIChatTurn[]) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<AIChatResponse>('/ai/chat', {
+        method: 'POST',
+        body: { message, history }
+      });
+    }
+    return firestoreDirect.sendAIChat(message, history);
+  },
 
   // Counseling Availability
-  getAvailability: () =>
-    request<{
-      onlineCount: number;
-      busyCount: number;
-      totalActiveCount: number;
-      attachmentsEnabled: boolean;
-      maxAttachmentSizeMb: number;
-      operatingHoursText: string;
-      afterHoursNotice: string;
-      emergencyContacts: AdminSettings['emergencyContacts'];
-    }>('/counseling/availability'),
+  getAvailability: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{
+        onlineCount: number;
+        busyCount: number;
+        totalActiveCount: number;
+        attachmentsEnabled: boolean;
+        maxAttachmentSizeMb: number;
+        operatingHoursText: string;
+        afterHoursNotice: string;
+        emergencyContacts: AdminSettings['emergencyContacts'];
+      }>('/counseling/availability');
+    }
+    return firestoreDirect.getAvailability();
+  },
 
   // Live 1-1 Sessions
-  createSession: (payload: {
+  createSession: async (payload: {
     topic: string;
     priority: TicketPriority;
     source?: 'direct' | 'ai_escalation' | 'emergency_escalation';
     initialNote?: string;
-  }) =>
-    request<{ session: CounselingSession; onlineSpecialistsCount: number }>('/counseling/sessions', {
-      method: 'POST',
-      body: payload
-    }),
-  listMySessions: () => request<{ sessions: CounselingSession[] }>('/counseling/sessions/mine'),
-  getSessionDetail: (id: string) =>
-    request<{ session: CounselingSession; messages: SessionMessage[] }>(
-      `/counseling/sessions/${encodeURIComponent(id)}`
-    ),
-  acceptSession: (id: string) =>
-    request<{ session: CounselingSession }>(`/counseling/sessions/${encodeURIComponent(id)}/accept`, {
-      method: 'POST'
-    }),
-  transferSession: (id: string, targetSpecialistId: string) =>
-    request<{ session: CounselingSession }>(
-      `/counseling/sessions/${encodeURIComponent(id)}/transfer`,
-      {
-        method: 'POST',
-        body: { targetSpecialistId }
-      }
-    ),
-  sendSessionMessage: (id: string, content: string) =>
-    request<{ ok: true; id: string; createdAt: string }>(
-      `/counseling/sessions/${encodeURIComponent(id)}/messages`,
-      {
-        method: 'POST',
-        body: { content }
-      }
-    ),
-  endSession: (id: string) =>
-    request<{ session: CounselingSession; purgeResult: PurgeSummaryResponse }>(
-      `/counseling/sessions/${encodeURIComponent(id)}/end`,
-      {
-        method: 'POST'
-      }
-    ),
+  }) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ session: CounselingSession; onlineSpecialistsCount: number }>(
+        '/counseling/sessions',
+        { method: 'POST', body: payload }
+      );
+    }
+    return firestoreDirect.createSession(payload);
+  },
+
+  listMySessions: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ sessions: CounselingSession[] }>('/counseling/sessions/mine');
+    }
+    return firestoreDirect.listMySessions();
+  },
+
+  getSessionDetail: async (id: string, portalHint?: PortalKind) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ session: CounselingSession; messages: SessionMessage[] }>(
+        `/counseling/sessions/${encodeURIComponent(id)}`
+      );
+    }
+    return firestoreDirect.getSessionDetail(id, portalHint || inferCurrentPortalFromLocation());
+  },
+
+  acceptSession: async (id: string) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ session: CounselingSession }>(
+        `/counseling/sessions/${encodeURIComponent(id)}/accept`,
+        { method: 'POST' }
+      );
+    }
+    return firestoreDirect.acceptSession(id);
+  },
+
+  transferSession: async (id: string, targetSpecialistId: string) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ session: CounselingSession }>(
+        `/counseling/sessions/${encodeURIComponent(id)}/transfer`,
+        { method: 'POST', body: { targetSpecialistId } }
+      );
+    }
+    return firestoreDirect.transferSession(id, targetSpecialistId);
+  },
+
+  sendSessionMessage: async (id: string, content: string, portalHint?: PortalKind) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ok: true; id: string; createdAt: string }>(
+        `/counseling/sessions/${encodeURIComponent(id)}/messages`,
+        { method: 'POST', body: { content } }
+      );
+    }
+    return firestoreDirect.sendSessionMessage(
+      id,
+      content,
+      portalHint || inferCurrentPortalFromLocation()
+    );
+  },
+
+  endSession: async (id: string, portalHint?: PortalKind) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ session: CounselingSession; purgeResult: PurgeSummaryResponse }>(
+        `/counseling/sessions/${encodeURIComponent(id)}/end`,
+        { method: 'POST' }
+      );
+    }
+    return firestoreDirect.endSession(id, portalHint || inferCurrentPortalFromLocation());
+  },
 
   // Support Tickets
-  createTicket: (payload: { topic: string; priority: TicketPriority; message: string }) =>
-    request<{ ticket: SupportTicket; reminderTriggered: boolean }>('/counseling/tickets', {
-      method: 'POST',
-      body: payload
-    }),
-  listMyTickets: () => request<{ tickets: SupportTicket[] }>('/counseling/tickets/mine'),
-  getTicketDetail: (id: string) =>
-    request<{ ticket: SupportTicket; messages: SessionMessage[] }>(
-      `/counseling/tickets/${encodeURIComponent(id)}`
-    ),
-  sendTicketMessage: (id: string, content: string) =>
-    request<{ ok: true; id: string; createdAt: string }>(
-      `/counseling/tickets/${encodeURIComponent(id)}/messages`,
-      {
+  createTicket: async (payload: { topic: string; priority: TicketPriority; message: string }) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ticket: SupportTicket; reminderTriggered: boolean }>('/counseling/tickets', {
         method: 'POST',
-        body: { content }
-      }
-    ),
-  updateTicketStatus: (id: string, status: TicketStatus) =>
-    request<{ ticket: SupportTicket; purgeResult?: PurgeSummaryResponse }>(
-      `/counseling/tickets/${encodeURIComponent(id)}/status`,
-      {
-        method: 'PATCH',
-        body: { status }
-      }
-    ),
-  transferTicket: (id: string, targetSpecialistId: string) =>
-    request<{ ticket: SupportTicket }>(
-      `/counseling/tickets/${encodeURIComponent(id)}/transfer`,
-      {
-        method: 'POST',
-        body: { targetSpecialistId }
-      }
-    ),
+        body: payload
+      });
+    }
+    return firestoreDirect.createTicket(payload);
+  },
 
-  // Encrypted temporary attachment upload & authenticated blob fetch
+  listMyTickets: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ tickets: SupportTicket[] }>('/counseling/tickets/mine');
+    }
+    return firestoreDirect.listMyTickets();
+  },
+
+  getTicketDetail: async (id: string, portalHint?: PortalKind) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ticket: SupportTicket; messages: SessionMessage[] }>(
+        `/counseling/tickets/${encodeURIComponent(id)}`
+      );
+    }
+    return firestoreDirect.getTicketDetail(id, portalHint || inferCurrentPortalFromLocation());
+  },
+
+  sendTicketMessage: async (id: string, content: string, portalHint?: PortalKind) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ok: true; id: string; createdAt: string }>(
+        `/counseling/tickets/${encodeURIComponent(id)}/messages`,
+        { method: 'POST', body: { content } }
+      );
+    }
+    return firestoreDirect.sendTicketMessage(
+      id,
+      content,
+      portalHint || inferCurrentPortalFromLocation()
+    );
+  },
+
+  updateTicketStatus: async (id: string, status: TicketStatus, portalHint?: PortalKind) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ticket: SupportTicket; purgeResult?: PurgeSummaryResponse }>(
+        `/counseling/tickets/${encodeURIComponent(id)}/status`,
+        { method: 'PATCH', body: { status } }
+      );
+    }
+    return firestoreDirect.updateTicketStatus(
+      id,
+      status,
+      portalHint || inferCurrentPortalFromLocation()
+    );
+  },
+
+  transferTicket: async (id: string, targetSpecialistId: string) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ticket: SupportTicket }>(
+        `/counseling/tickets/${encodeURIComponent(id)}/transfer`,
+        { method: 'POST', body: { targetSpecialistId } }
+      );
+    }
+    return firestoreDirect.transferTicket(id, targetSpecialistId);
+  },
+
   uploadAttachment: async (scopeType: 'session' | 'ticket', scopeId: string, file: File) => {
+    const { mode } = await resolveTransport();
+    if (mode !== 'backend_api') {
+      throw new ApiError(
+        'Tính năng tải tệp đính kèm tạm thời chỉ khả dụng khi có máy chủ API lưu trữ mã hóa.',
+        503
+      );
+    }
     const token = await getActiveBearerToken();
     const formData = new FormData();
     formData.append('file', file);
@@ -334,11 +496,9 @@ export const mindCareApi = {
     if (!res.ok) {
       throw new ApiError(data?.error || 'Không thể tải tệp lên.', res.status);
     }
-    if (!isJson || !data) {
-      throw new ApiError('Máy chủ API MindCare chưa sẵn sàng để nhận tệp.', 502, 'API_UNREACHABLE_STATIC_HOST');
-    }
     return data as { attachmentId: string; messageId: string; mediaKind: 'image' | 'video' };
   },
+
   fetchAttachmentObjectUrl: async (attachmentId: string): Promise<{ url: string; mimeType: string }> => {
     const token = await getActiveBearerToken();
     const res = await fetch(
@@ -357,98 +517,158 @@ export const mindCareApi = {
     };
   },
 
-  submitFeedback: (payload: {
+  submitFeedback: async (payload: {
     scopeType: 'session' | 'ticket';
     scopeId: string;
     rating: number;
     comment: string;
-  }) =>
-    request<{ ok: true }>('/counseling/feedback', {
-      method: 'POST',
-      body: payload
-    }),
+  }) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ok: true }>('/counseling/feedback', {
+        method: 'POST',
+        body: payload
+      });
+    }
+    return firestoreDirect.submitFeedback(payload);
+  },
 
   // Specialist Portal
-  getSpecialistOverview: () =>
-    request<{
-      specialist: Specialist;
-      queueTickets: SupportTicket[];
-      sessions: CounselingSession[];
-      colleagues: Array<{
-        id: string;
-        fullName: string;
-        title: string;
-        availability: SpecialistAvailability;
-      }>;
-    }>('/specialist/overview'),
-  setSpecialistAvailability: (availability: SpecialistAvailability) =>
-    request<{ specialist: Specialist }>('/specialist/availability', {
-      method: 'PATCH',
-      body: { availability }
-    }),
+  getSpecialistOverview: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{
+        specialist: Specialist;
+        queueTickets: SupportTicket[];
+        sessions: CounselingSession[];
+        colleagues: Array<{
+          id: string;
+          fullName: string;
+          title: string;
+          availability: SpecialistAvailability;
+        }>;
+      }>('/specialist/overview');
+    }
+    return firestoreDirect.getSpecialistOverview();
+  },
+
+  setSpecialistAvailability: async (availability: SpecialistAvailability) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ specialist: Specialist }>('/specialist/availability', {
+        method: 'PATCH',
+        body: { availability }
+      });
+    }
+    return firestoreDirect.setSpecialistAvailability(availability);
+  },
 
   // Admin Portal (metadata-only)
-  getAdminOverview: () =>
-    request<{
-      stats: {
-        totalTickets: number;
-        pendingTickets: number;
-        activeTickets: number;
-        purgedTickets: number;
-        totalSessions: number;
-        purgedSessions: number;
-        activeSpecialists: number;
-        onlineSpecialists: number;
-        publishedArticles: number;
-        avgRating: number | null;
-        feedbackCount: number;
-      };
-      pendingThreshold: number;
-    }>('/admin/overview'),
-  listAdminSpecialists: () => request<{ specialists: Specialist[] }>('/admin/specialists'),
-  createSpecialist: (payload: {
+  getAdminOverview: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{
+        stats: {
+          totalTickets: number;
+          pendingTickets: number;
+          activeTickets: number;
+          purgedTickets: number;
+          totalSessions: number;
+          purgedSessions: number;
+          activeSpecialists: number;
+          onlineSpecialists: number;
+          publishedArticles: number;
+          avgRating: number | null;
+          feedbackCount: number;
+        };
+        pendingThreshold: number;
+      }>('/admin/overview');
+    }
+    return firestoreDirect.getAdminOverview();
+  },
+
+  listAdminSpecialists: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ specialists: Specialist[] }>('/admin/specialists');
+    }
+    return firestoreDirect.listAdminSpecialists();
+  },
+
+  createSpecialist: async (payload: {
     fullName: string;
     workEmail: string;
     title: string;
     specialty: string;
-  }) =>
-    request<{
-      specialist: Specialist;
-      inviteMethod: 'password_reset_email' | 'password_reset_link_manual' | 'preview_mode';
-      inviteNotice: string;
-      setupLink?: string;
-    }>('/admin/specialists', {
-      method: 'POST',
-      body: payload
-    }),
-  updateSpecialistStatus: (
+  }) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{
+        specialist: Specialist;
+        inviteMethod: 'password_reset_email' | 'password_reset_link_manual' | 'preview_mode';
+        inviteNotice: string;
+        setupLink?: string;
+      }>('/admin/specialists', {
+        method: 'POST',
+        body: payload
+      });
+    }
+    return firestoreDirect.createSpecialist(payload);
+  },
+
+  updateSpecialistStatus: async (
     id: string,
     payload: { status: SpecialistStatus; canHandleTickets?: boolean }
-  ) =>
-    request<{ specialist: Specialist }>(
-      `/admin/specialists/${encodeURIComponent(id)}/status`,
-      {
-        method: 'PATCH',
+  ) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ specialist: Specialist }>(
+        `/admin/specialists/${encodeURIComponent(id)}/status`,
+        { method: 'PATCH', body: payload }
+      );
+    }
+    return firestoreDirect.updateSpecialistStatus(id, payload);
+  },
+
+  listAdminTickets: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ tickets: SupportTicket[] }>('/admin/tickets');
+    }
+    return firestoreDirect.listAdminTickets();
+  },
+
+  assignAdminTicket: async (ticketId: string, specialistId: string) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ ticket: SupportTicket }>(
+        `/admin/tickets/${encodeURIComponent(ticketId)}/assign`,
+        { method: 'PATCH', body: { specialistId } }
+      );
+    }
+    return firestoreDirect.assignAdminTicket(ticketId, specialistId);
+  },
+
+  getAdminSettings: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ settings: AdminSettings; consentVersion: ConsentVersion }>('/admin/settings');
+    }
+    return firestoreDirect.getAdminSettings();
+  },
+
+  saveAdminSettings: async (payload: Omit<AdminSettings, 'updatedAt' | 'updatedBy'>) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ settings: AdminSettings }>('/admin/settings', {
+        method: 'PUT',
         body: payload
-      }
-    ),
-  listAdminTickets: () => request<{ tickets: SupportTicket[] }>('/admin/tickets'),
-  assignAdminTicket: (ticketId: string, specialistId: string) =>
-    request<{ ticket: SupportTicket }>(
-      `/admin/tickets/${encodeURIComponent(ticketId)}/assign`,
-      {
-        method: 'PATCH',
-        body: { specialistId }
-      }
-    ),
-  getAdminSettings: () =>
-    request<{ settings: AdminSettings; consentVersion: ConsentVersion }>('/admin/settings'),
-  saveAdminSettings: (payload: Omit<AdminSettings, 'updatedAt' | 'updatedBy'>) =>
-    request<{ settings: AdminSettings }>('/admin/settings', {
-      method: 'PUT',
-      body: payload
-    }),
-  saveConsentVersion: (payload: {
+      });
+    }
+    return firestoreDirect.saveAdminSettings(payload);
+  },
+
+  saveConsentVersion: async (payload: {
     version: string;
     title: string;
     summary: string;
@@ -456,15 +676,35 @@ export const mindCareApi = {
     retentionNotice: string;
     backupLimitationNotice: string;
     emergencyExceptionNotice: string;
-  }) =>
-    request<{ consentVersion: ConsentVersion }>('/admin/consent-version', {
-      method: 'PUT',
-      body: payload
-    }),
-  triggerReminderCheck: () =>
-    request<{ triggered: boolean; log: NotificationLog | null }>('/admin/reminders/check', {
+  }) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ consentVersion: ConsentVersion }>('/admin/consent-version', {
+        method: 'PUT',
+        body: payload
+      });
+    }
+    return firestoreDirect.saveConsentVersion(payload);
+  },
+
+  triggerReminderCheck: async () => {
+    const { mode } = await resolveTransport();
+    if (mode !== 'backend_api') {
+      return {
+        triggered: false,
+        log: null as NotificationLog | null
+      };
+    }
+    return request<{ triggered: boolean; log: NotificationLog | null }>('/admin/reminders/check', {
       method: 'POST'
-    }),
-  getAdminLogs: () =>
-    request<{ auditLogs: AuditLog[]; notificationLogs: NotificationLog[] }>('/admin/logs')
+    });
+  },
+
+  getAdminLogs: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ auditLogs: AuditLog[]; notificationLogs: NotificationLog[] }>('/admin/logs');
+    }
+    return firestoreDirect.getAdminLogs();
+  }
 };
