@@ -1,4 +1,5 @@
 import {
+  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -6,6 +7,7 @@ import {
   getDocs,
   limit,
   query,
+  serverTimestamp,
   setDoc,
   where,
   writeBatch
@@ -90,6 +92,131 @@ function slugifyTitle(input: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 80);
+}
+
+function stripHtmlToText(html: string): string {
+  if (!html) return '';
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseTimestampIso(value: unknown): string {
+  if (!value) return new Date().toISOString();
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && value !== null) {
+    const maybeTs = value as { seconds?: number; toDate?: () => Date };
+    if (typeof maybeTs.toDate === 'function') return maybeTs.toDate().toISOString();
+    if (typeof maybeTs.seconds === 'number') return new Date(maybeTs.seconds * 1000).toISOString();
+  }
+  return new Date().toISOString();
+}
+
+interface RawSharedPost {
+  title?: string;
+  cover?: string;
+  content?: string;
+  isPinned?: boolean;
+  publishTarget?: 'home' | 'mindcare' | 'both';
+  mindcareCategoryId?: string;
+  mindcareCategoryName?: string;
+  createdAt?: unknown;
+}
+
+function normalizeSharedPostToArticle(id: string, data: RawSharedPost): Article {
+  const title = (data.title || 'Bài viết Phòng Y tế').trim();
+  const contentHtml = data.content || '';
+  const plainText = stripHtmlToText(contentHtml);
+  const categoryId = data.mindcareCategoryId || 'cat-mental-health';
+  const matchedCat = SEED_CATEGORIES.find((c) => c.id === categoryId) || SEED_CATEGORIES[1];
+  const createdIso = parseTimestampIso(data.createdAt);
+  const wordCount = plainText ? plainText.split(/\s+/).length : 120;
+
+  return {
+    id: `post_${id}`,
+    title,
+    slug: slugifyTitle(title) || `post-${id}`,
+    categoryId: matchedCat.id,
+    categoryName: data.mindcareCategoryName || matchedCat.name,
+    summary: plainText.slice(0, 175) + (plainText.length > 175 ? '...' : ''),
+    content: plainText || 'Nội dung bài viết từ Ban Biên tập Y tế số THPT Võ Thị Sáu.',
+    contentHtml,
+    coverImageUrl: data.cover || undefined,
+    publishTarget: data.publishTarget || 'home',
+    sourceCollection: 'posts',
+    readingTimeMinutes: Math.max(2, Math.min(20, Math.round(wordCount / 180))),
+    featured: Boolean(data.isPinned),
+    status: 'published',
+    coverVariant: 'calm-wave',
+    references: ['Ban Biên tập Phòng Y tế số · THPT Võ Thị Sáu'],
+    disclaimer:
+      'Bài viết tuyên truyền và hỗ trợ thông tin sức khỏe học đường tại THPT Võ Thị Sáu, không thay thế chẩn đoán y khoa.',
+    authorDisplay: 'Ban Biên tập Y tế số VTS',
+    createdAt: createdIso,
+    updatedAt: createdIso
+  };
+}
+
+async function fetchSharedMindCarePosts(includeAllTargets = false): Promise<Article[]> {
+  try {
+    const db = requireDb();
+    const snap = await getDocs(collection(db, 'posts'));
+    const shared: Article[] = [];
+    snap.docs.forEach((d) => {
+      const raw = d.data() as RawSharedPost;
+      const target = raw.publishTarget || 'home';
+      if (includeAllTargets || target === 'mindcare' || target === 'both') {
+        shared.push(normalizeSharedPostToArticle(d.id, raw));
+      }
+    });
+    return shared;
+  } catch {
+    return [];
+  }
+}
+
+async function notifyMainYtsAdmin(params: {
+  kind: 'session' | 'ticket';
+  code: string;
+  topic: string;
+  priority: TicketPriority;
+  note?: string;
+}): Promise<void> {
+  try {
+    const db = requireDb();
+    const priorityText =
+      params.priority === 'urgent'
+        ? 'KHẨN CẤP'
+        : params.priority === 'priority'
+          ? 'Ưu tiên'
+          : 'Thông thường';
+    const kindLabel =
+      params.kind === 'session' ? 'Yêu cầu trò chuyện 1-1' : 'Phiếu hỗ trợ tâm lý';
+
+    await addDoc(collection(db, 'yt_notifications'), {
+      sender: 'YTS MindCare',
+      targetType: 'admin_only',
+      type: 'mindcare_alert',
+      priority: params.priority,
+      mindcareCode: params.code,
+      mindcareKind: params.kind,
+      title:
+        params.priority === 'urgent'
+          ? `[MindCare · KHẨN] ${kindLabel} (${params.code})`
+          : `[MindCare] ${kindLabel} (${params.code})`,
+      content: `Mã xử lý: ${params.code}\nLoại: ${kindLabel}\nChủ đề: ${params.topic}\nMức độ: ${priorityText}${params.note ? `\nGhi chú: ${params.note}` : ''}\n\nVui lòng mở Cổng Chuyên viên MindCare để tiếp nhận (nội dung chi tiết được mã hóa riêng tư giữa học sinh và chuyên viên).`,
+      timestamp: serverTimestamp()
+    });
+  } catch {
+    // Non-blocking notification write so student flow stays smooth
+  }
 }
 
 async function ensureSeeded(): Promise<void> {
@@ -665,20 +792,28 @@ export const firestoreDirect = {
     articles: Article[];
   }> {
     await ensureSeeded();
-    let articles: Article[] = SEED_ARTICLES;
+    let mcArticles: Article[] = SEED_ARTICLES;
     try {
       const db = requireDb();
       const snap = await getDocs(collection(db, 'mc_articles'));
       if (!snap.empty) {
-        articles = snap.docs
-          .map((d) => d.data() as Article)
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        mcArticles = snap.docs.map((d) => ({
+          ...(d.data() as Article),
+          sourceCollection: 'mc_articles'
+        }));
       }
     } catch {
-      articles = SEED_ARTICLES;
+      mcArticles = SEED_ARTICLES;
     }
 
-    articles = articles.filter((a) => a.status === 'published');
+    const sharedPosts = await fetchSharedMindCarePosts(false);
+    let articles = [...sharedPosts, ...mcArticles]
+      .filter((a) => a.status === 'published')
+      .sort((a, b) => {
+        if (a.featured !== b.featured) return a.featured ? -1 : 1;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+
     if (params?.categoryId) {
       articles = articles.filter((a) => a.categoryId === params.categoryId);
     }
@@ -700,16 +835,35 @@ export const firestoreDirect = {
   async getArticle(id: string): Promise<{ article: Article; related: Article[] }> {
     await ensureSeeded();
     let article: Article | undefined;
-    try {
-      const db = requireDb();
-      const snap = await getDoc(doc(db, 'mc_articles', id));
-      article = snap.exists() ? (snap.data() as Article) : undefined;
-    } catch {
-      article = undefined;
+    if (id.startsWith('post_')) {
+      const realPostId = id.slice(5);
+      try {
+        const db = requireDb();
+        const postSnap = await getDoc(doc(db, 'posts', realPostId));
+        if (postSnap.exists()) {
+          const raw = postSnap.data() as RawSharedPost;
+          if (raw.publishTarget === 'mindcare' || raw.publishTarget === 'both') {
+            article = normalizeSharedPostToArticle(postSnap.id, raw);
+          }
+        }
+      } catch {
+        article = undefined;
+      }
+    } else {
+      try {
+        const db = requireDb();
+        const snap = await getDoc(doc(db, 'mc_articles', id));
+        article = snap.exists()
+          ? { ...(snap.data() as Article), sourceCollection: 'mc_articles' }
+          : undefined;
+      } catch {
+        article = undefined;
+      }
+      if (!article) {
+        article = SEED_ARTICLES.find((a) => a.id === id);
+      }
     }
-    if (!article) {
-      article = SEED_ARTICLES.find((a) => a.id === id);
-    }
+
     if (!article || article.status !== 'published') {
       throw new Error('Không tìm thấy bài viết.');
     }
@@ -722,13 +876,51 @@ export const firestoreDirect = {
     await requirePortalSession('admin');
     await ensureSeeded();
     const db = requireDb();
-    const snap = await getDocs(collection(db, 'mc_articles'));
-    const articles = snap.empty
+    const [mcSnap, sharedPosts] = await Promise.all([
+      getDocs(collection(db, 'mc_articles')),
+      fetchSharedMindCarePosts(true)
+    ]);
+    const mcArticles: Article[] = mcSnap.empty
       ? SEED_ARTICLES
-      : snap.docs
-          .map((d) => d.data() as Article)
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      : mcSnap.docs.map((d) => ({
+          ...(d.data() as Article),
+          sourceCollection: 'mc_articles'
+        }));
+    const articles = [...sharedPosts, ...mcArticles].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt)
+    );
     return { articles };
+  },
+
+  async updateSharedPostTarget(
+    articleId: string,
+    publishTarget: 'home' | 'mindcare' | 'both',
+    mindcareCategoryId?: string
+  ): Promise<{ ok: true }> {
+    const admin = await requirePortalSession('admin');
+    const db = requireDb();
+    const postId = articleId.startsWith('post_') ? articleId.slice(5) : articleId;
+    const category =
+      SEED_CATEGORIES.find((c) => c.id === mindcareCategoryId) || SEED_CATEGORIES[1];
+    await setDoc(
+      doc(db, 'posts', postId),
+      {
+        publishTarget,
+        ...(mindcareCategoryId
+          ? { mindcareCategoryId: category.id, mindcareCategoryName: category.name }
+          : {})
+      },
+      { merge: true }
+    );
+    await addAuditLogEntry({
+      actorRole: 'ADMIN',
+      actorId: admin.emailMasked || 'admin',
+      action: 'SHARED_POST_TARGET_UPDATED',
+      targetType: 'posts',
+      targetId: postId,
+      summary: `Đặt vị trí hiển thị bài viết ${postId} → ${publishTarget}.`
+    });
+    return { ok: true };
   },
 
   async saveArticle(payload: {
@@ -748,6 +940,27 @@ export const firestoreDirect = {
     const db = requireDb();
     const { categories } = await this.listCategories();
     const category = categories.find((c) => c.id === payload.categoryId) || categories[0];
+
+    if (payload.id?.startsWith('post_')) {
+      const postId = payload.id.slice(5);
+      await setDoc(
+        doc(db, 'posts', postId),
+        {
+          title: payload.title.trim(),
+          isPinned: Boolean(payload.featured),
+          mindcareCategoryId: category.id,
+          mindcareCategoryName: category.name
+        },
+        { merge: true }
+      );
+      const snap = await getDoc(doc(db, 'posts', postId));
+      const updatedArticle = normalizeSharedPostToArticle(
+        postId,
+        (snap.data() || {}) as RawSharedPost
+      );
+      return { article: updatedArticle };
+    }
+
     const nowIso = new Date().toISOString();
     const id = payload.id || randomId('art');
     const existingSnap = payload.id ? await getDoc(doc(db, 'mc_articles', id)) : null;
@@ -763,6 +976,8 @@ export const firestoreDirect = {
       categoryName: category.name,
       summary: payload.summary.trim(),
       content: payload.content.trim(),
+      sourceCollection: 'mc_articles',
+      publishTarget: 'mindcare',
       readingTimeMinutes: Math.max(1, Math.min(30, Number(payload.readingTimeMinutes) || 4)),
       featured: Boolean(payload.featured),
       status: payload.status,
@@ -789,6 +1004,19 @@ export const firestoreDirect = {
   async deleteArticle(id: string): Promise<{ ok: true }> {
     const admin = await requirePortalSession('admin');
     const db = requireDb();
+    if (id.startsWith('post_')) {
+      const postId = id.slice(5);
+      await deleteDoc(doc(db, 'posts', postId));
+      await addAuditLogEntry({
+        actorRole: 'ADMIN',
+        actorId: admin.emailMasked || 'admin',
+        action: 'SHARED_POST_DELETED',
+        targetType: 'posts',
+        targetId: postId,
+        summary: `Xóa bài viết dùng chung ${postId}.`
+      });
+      return { ok: true };
+    }
     await deleteDoc(doc(db, 'mc_articles', id));
     await addAuditLogEntry({
       actorRole: 'ADMIN',
@@ -925,14 +1153,17 @@ Học sinh: ${sanitizedMessage}`;
 
   async getAvailability() {
     await ensureSeeded();
-    const db = requireDb();
-    const [specSnap, settings] = await Promise.all([
-      getDocs(collection(db, 'mc_specialists')),
-      getAdminSettingsDoc()
-    ]);
-    const activeSpecs = specSnap.docs
-      .map((d) => d.data() as Specialist)
-      .filter((s) => s.status === 'active');
+    const settings = await getAdminSettingsDoc();
+    let activeSpecs: Specialist[] = [];
+    try {
+      const db = requireDb();
+      const specSnap = await getDocs(collection(db, 'mc_specialists'));
+      activeSpecs = specSnap.docs
+        .map((d) => d.data() as Specialist)
+        .filter((s) => s.status === 'active');
+    } catch {
+      activeSpecs = [];
+    }
 
     return {
       onlineCount: activeSpecs.filter((s) => s.availability === 'online').length,
@@ -988,6 +1219,18 @@ Học sinh: ${sanitizedMessage}`;
         plaintext: payload.initialNote.trim()
       });
     }
+    await notifyMainYtsAdmin({
+      kind: 'session',
+      code: session.sessionCode,
+      topic: session.topic,
+      priority: session.priority,
+      note:
+        session.source === 'emergency_escalation'
+          ? 'AI phát hiện dấu hiệu cần hỗ trợ khẩn cấp và điều phối chuyên viên.'
+          : session.source === 'ai_escalation'
+            ? 'Được điều phối từ trợ lý AI MindCare.'
+            : undefined
+    });
     const avail = await this.getAvailability();
     return { session, onlineSpecialistsCount: avail.onlineCount };
   },
@@ -1186,7 +1429,218 @@ Học sinh: ${sanitizedMessage}`;
       senderLabel: 'Học sinh',
       plaintext: payload.message.trim()
     });
+    await notifyMainYtsAdmin({
+      kind: 'ticket',
+      code: ticket.ticketCode,
+      topic: ticket.topic,
+      priority: ticket.priority
+    });
     return { ticket, reminderTriggered: false };
+  },
+
+  async convertSessionToTicket(
+    sessionId: string
+  ): Promise<{ session: CounselingSession; ticket: SupportTicket }> {
+    const specialist = await requirePortalSession('specialist');
+    const db = requireDb();
+    const sesRef = doc(db, 'mc_counseling_sessions', sessionId);
+    const sesSnap = await getDoc(sesRef);
+    if (!sesSnap.exists()) throw new Error('Không tìm thấy phiên tư vấn.');
+    const session = sesSnap.data() as CounselingSession;
+    if (session.specialistId && session.specialistId !== specialist.specialistId) {
+      throw new Error('Phiên này thuộc chuyên viên khác phụ trách.');
+    }
+    if (session.convertedTicketId) {
+      const existingTk = await getDoc(doc(db, 'mc_support_tickets', session.convertedTicketId));
+      if (existingTk.exists()) {
+        return { session, ticket: existingTk.data() as SupportTicket };
+      }
+    }
+
+    const existingMessages =
+      session.purgeStatus === 'purged'
+        ? []
+        : await loadDecryptedScopeMessages('session', sessionId);
+
+    const nowIso = new Date().toISOString();
+    const ticketId = randomId('tk');
+    const ticket: SupportTicket = {
+      id: ticketId,
+      ticketCode: `MC-TK-${Math.floor(1000 + Math.random() * 9000)}`,
+      studentPseudoId: session.studentPseudoId,
+      topic: session.topic,
+      priority: session.priority,
+      status: 'in_progress',
+      assignedSpecialistId: specialist.specialistId || null,
+      assignedSpecialistName: specialist.displayName,
+      isLocked: false,
+      purgeStatus: 'active_encrypted',
+      convertedFromSessionId: session.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      acceptedAt: nowIso,
+      closedAt: null,
+      purgedAt: null,
+      deletedMessagesCount: 0,
+      deletedAttachmentsCount: 0
+    };
+
+    await setDoc(doc(db, 'mc_support_tickets', ticketId), ticket);
+    for (const msg of existingMessages) {
+      await saveEncryptedScopeMessage({
+        scopeType: 'ticket',
+        scopeId: ticketId,
+        senderRole: msg.senderRole,
+        senderLabel: msg.senderLabel,
+        plaintext: msg.content
+      });
+    }
+    await saveEncryptedScopeMessage({
+      scopeType: 'ticket',
+      scopeId: ticketId,
+      senderRole: 'SYSTEM',
+      senderLabel: 'Hệ thống',
+      plaintext: `Cuộc trò chuyện (${session.sessionCode}) đã được ${specialist.displayName} lưu thành phiếu hỗ trợ để tiếp tục theo dõi.`
+    });
+
+    const updatedSession: CounselingSession = {
+      ...session,
+      specialistId: specialist.specialistId || session.specialistId,
+      specialistName: specialist.displayName,
+      status: 'converted_to_ticket',
+      isLocked: true,
+      convertedTicketId: ticketId,
+      endedAt: session.endedAt || nowIso
+    };
+    await setDoc(sesRef, updatedSession);
+
+    await addAuditLogEntry({
+      actorRole: 'SPECIALIST',
+      actorId: specialist.specialistId || 'specialist',
+      action: 'SESSION_CONVERTED_TO_TICKET',
+      targetType: 'mc_support_tickets',
+      targetId: ticketId,
+      summary: `Chuyên viên chuyển phiên ${session.sessionCode} thành phiếu ${ticket.ticketCode}.`
+    });
+    await notifyMainYtsAdmin({
+      kind: 'ticket',
+      code: ticket.ticketCode,
+      topic: ticket.topic,
+      priority: ticket.priority,
+      note: `Chuyển tiếp từ phiên ${session.sessionCode} để tiếp tục hỗ trợ ở trạng thái phiếu.`
+    });
+
+    return { session: updatedSession, ticket };
+  },
+
+  async deleteSessionPermanently(
+    sessionId: string,
+    portalHint: PortalKind = 'specialist'
+  ): Promise<{ ok: true }> {
+    const actor = await requirePortalSession(portalHint);
+    const db = requireDb();
+    const sesRef = doc(db, 'mc_counseling_sessions', sessionId);
+    const sesSnap = await getDoc(sesRef);
+    if (!sesSnap.exists()) throw new Error('Không tìm thấy phiên tư vấn.');
+    const session = sesSnap.data() as CounselingSession;
+
+    if (
+      actor.role === 'SPECIALIST' &&
+      session.specialistId &&
+      session.specialistId !== actor.specialistId
+    ) {
+      throw new Error('Không có quyền xóa phiên thuộc chuyên viên khác.');
+    }
+
+    const [msgSnap, attSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'mc_session_messages'),
+          where('scopeType', '==', 'session'),
+          where('scopeId', '==', sessionId)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'mc_session_attachments'),
+          where('scopeType', '==', 'session'),
+          where('scopeId', '==', sessionId)
+        )
+      )
+    ]);
+
+    const batch = writeBatch(db);
+    msgSnap.docs.forEach((d) => batch.delete(d.ref));
+    attSnap.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(doc(db, 'mc_session_keys', `session_${sessionId}`));
+    batch.delete(sesRef);
+    await batch.commit();
+
+    await addAuditLogEntry({
+      actorRole: actor.role,
+      actorId: actor.specialistId || actor.emailMasked || 'user',
+      action: 'SESSION_DELETED_PERMANENTLY',
+      targetType: 'mc_counseling_sessions',
+      targetId: sessionId,
+      summary: `Xóa vĩnh viễn phiên ${session.sessionCode} (${msgSnap.size} tin nhắn).`
+    });
+
+    return { ok: true };
+  },
+
+  async deleteTicketPermanently(
+    ticketId: string,
+    portalHint: PortalKind = 'specialist'
+  ): Promise<{ ok: true }> {
+    const actor = await requirePortalSession(portalHint);
+    const db = requireDb();
+    const tkRef = doc(db, 'mc_support_tickets', ticketId);
+    const tkSnap = await getDoc(tkRef);
+    if (!tkSnap.exists()) throw new Error('Không tìm thấy phiếu hỗ trợ.');
+    const ticket = tkSnap.data() as SupportTicket;
+
+    if (
+      actor.role === 'SPECIALIST' &&
+      ticket.assignedSpecialistId &&
+      ticket.assignedSpecialistId !== actor.specialistId
+    ) {
+      throw new Error('Không có quyền xóa phiếu thuộc chuyên viên khác.');
+    }
+
+    const [msgSnap, attSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'mc_session_messages'),
+          where('scopeType', '==', 'ticket'),
+          where('scopeId', '==', ticketId)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'mc_session_attachments'),
+          where('scopeType', '==', 'ticket'),
+          where('scopeId', '==', ticketId)
+        )
+      )
+    ]);
+
+    const batch = writeBatch(db);
+    msgSnap.docs.forEach((d) => batch.delete(d.ref));
+    attSnap.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(doc(db, 'mc_session_keys', `ticket_${ticketId}`));
+    batch.delete(tkRef);
+    await batch.commit();
+
+    await addAuditLogEntry({
+      actorRole: actor.role,
+      actorId: actor.specialistId || actor.emailMasked || 'user',
+      action: 'TICKET_DELETED_PERMANENTLY',
+      targetType: 'mc_support_tickets',
+      targetId: ticketId,
+      summary: `Xóa vĩnh viễn phiếu ${ticket.ticketCode} (${msgSnap.size} tin nhắn).`
+    });
+
+    return { ok: true };
   },
 
   async listMyTickets(): Promise<{ tickets: SupportTicket[] }> {
@@ -1425,13 +1879,14 @@ Học sinh: ${sanitizedMessage}`;
   async getAdminOverview() {
     await requirePortalSession('admin');
     const db = requireDb();
-    const [tkSnap, sesSnap, specSnap, artSnap, fbSnap, settings] = await Promise.all([
+    const [tkSnap, sesSnap, specSnap, artSnap, fbSnap, settings, sharedPosts] = await Promise.all([
       getDocs(collection(db, 'mc_support_tickets')),
       getDocs(collection(db, 'mc_counseling_sessions')),
       getDocs(collection(db, 'mc_specialists')),
       getDocs(collection(db, 'mc_articles')),
       getDocs(collection(db, 'mc_session_feedbacks')),
-      getAdminSettingsDoc()
+      getAdminSettingsDoc(),
+      fetchSharedMindCarePosts(false)
     ]);
 
     const tickets = tkSnap.docs.map((d) => d.data() as SupportTicket);
@@ -1458,7 +1913,8 @@ Học sinh: ${sanitizedMessage}`;
         onlineSpecialists: specialists.filter(
           (s) => s.status === 'active' && s.availability === 'online'
         ).length,
-        publishedArticles: articles.filter((a) => a.status === 'published').length,
+        publishedArticles:
+          articles.filter((a) => a.status === 'published').length + sharedPosts.length,
         avgRating,
         feedbackCount: feedbacks.length
       },

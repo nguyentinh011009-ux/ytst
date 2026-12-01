@@ -98,14 +98,17 @@ function AdminSettingsInner() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-5">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-slate-900">
-            Cấu hình hệ thống & điều khoản đồng ý
+          <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
+            Vận hành &amp; Bảo mật
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
+            Cấu hình hệ thống &amp; điều khoản đồng ý
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Thiết lập ngưỡng phiếu chờ (5–7 phiếu) gửi email ngẫu nhiên tối đa 2 chuyên viên, bật/tắt AI, tệp đính kèm và phiên bản điều khoản.
+            Thiết lập ngưỡng phiếu chờ (5–7 phiếu) gửi email ngẫu nhiên tối đa 2 chuyên viên, bật/tắt AI, khung giờ và phiên bản điều khoản.
           </p>
         </div>
 
@@ -113,9 +116,9 @@ function AdminSettingsInner() {
           type="button"
           disabled={checkingReminder}
           onClick={() => void handleManualReminderCheck()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
         >
-          <BellRing className="h-4 w-4 text-sky-700" />
+          <BellRing className="h-4 w-4 text-[#0062ff]" />
           <span>{checkingReminder ? 'Đang kiểm tra...' : 'Kiểm tra gửi email nhắc ngay'}</span>
         </button>
       </div>

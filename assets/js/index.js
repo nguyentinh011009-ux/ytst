@@ -102,7 +102,9 @@ function renderPostsUI(posts) {
     if(!pinnedGrid || !mainGrid) return;
     pinnedGrid.innerHTML = ''; mainGrid.innerHTML = '';
 
-    posts.forEach(p => {
+    const homePosts = (posts || []).filter(p => p.publishTarget !== 'mindcare');
+
+    homePosts.forEach(p => {
         const optimizedCover = optimizeImage(p.cover, 500);
         const html = `
             <div class="post-card fade-in">

@@ -59,26 +59,29 @@ export function ArticlesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-slate-900">
-            Thư viện bài viết tâm lý học đường
+          <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
+            Kiến thức tâm lý học đường
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
+            Thư viện tâm lý
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Kiến thức tâm lý phổ thông, kỹ năng ứng phó căng thẳng và hướng dẫn kết nối chuyên viên.
+            Kiến thức chọn lọc đồng bộ từ Ban Y tế trường THPT Võ Thị Sáu.
           </p>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm theo từ khóa..."
             aria-label="Tìm bài viết"
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0062ff] focus:outline-none"
           />
         </div>
       </div>
@@ -88,9 +91,9 @@ export function ArticlesPage() {
         <button
           type="button"
           onClick={() => setCategoryFilter('')}
-          className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+          className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
             activeCategory === ''
-              ? 'bg-sky-700 text-white'
+              ? 'yts-btn-primary'
               : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
           }`}
         >
@@ -101,9 +104,9 @@ export function ArticlesPage() {
             key={cat.id}
             type="button"
             onClick={() => setCategoryFilter(cat.id)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               activeCategory === cat.id
-                ? 'bg-sky-700 text-white'
+                ? 'yts-btn-primary'
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -114,17 +117,17 @@ export function ArticlesPage() {
 
       {/* Article Grid */}
       {loading ? (
-        <div className="mt-6 grid gap-4 md:grid-cols-3">
+        <div className="mt-6 grid gap-5 md:grid-cols-3">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="h-64 animate-pulse rounded-xl bg-slate-200/70" />
+            <div key={n} className="h-64 animate-pulse rounded-2xl bg-slate-200/70" />
           ))}
         </div>
       ) : loadError ? (
-        <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
+        <div className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
           {loadError}
         </div>
       ) : articles.length === 0 ? (
-        <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8 text-center">
+        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-8 text-center">
           <p className="text-sm text-slate-600">
             Chưa tìm thấy bài viết phù hợp với từ khóa hoặc chủ đề đã chọn.
           </p>
@@ -134,7 +137,7 @@ export function ArticlesPage() {
               setQuery('');
               setCategoryFilter('');
             }}
-            className="mt-3 rounded-lg border border-slate-300 px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="mt-3 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Xem toàn bộ bài viết
           </button>
@@ -145,25 +148,34 @@ export function ArticlesPage() {
             <Link
               key={article.id}
               to={`/articles/${article.id}`}
-              className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-sky-300"
+              className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:-translate-y-0.5 hover:border-[#0062ff]/50 hover:shadow-md"
             >
-              <div className="h-36 w-full border-b border-slate-100 bg-slate-50">
-                <CalmArtwork variant={article.coverVariant} className="h-full w-full" />
+              <div className="h-40 w-full overflow-hidden border-b border-slate-100 bg-slate-50">
+                {article.coverImageUrl ? (
+                  <img
+                    src={article.coverImageUrl}
+                    alt={article.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <CalmArtwork variant={article.coverVariant} className="h-full w-full" />
+                )}
               </div>
               <div className="flex flex-1 flex-col p-5">
                 <p className="text-xs text-slate-500">
-                  <span className="font-medium text-teal-800">{article.categoryName}</span>
+                  <span className="font-bold text-[#0062ff]">{article.categoryName}</span>
                   {' · '}
                   <span className="font-mono tabular-nums">{article.readingTimeMinutes} phút đọc</span>
                   {article.featured ? ' · Nổi bật' : ''}
                 </p>
-                <h2 className="mt-1.5 font-display text-base font-semibold leading-snug text-slate-900">
+                <h2 className="mt-1.5 font-display text-base font-bold leading-snug text-[#1e293b] group-hover:text-[#0062ff]">
                   {article.title}
                 </h2>
                 <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">
                   {article.summary}
                 </p>
-                <p className="mt-auto pt-4 text-xs text-slate-500">
+                <p className="mt-auto pt-4 text-xs font-medium text-slate-400">
                   {article.authorDisplay}
                 </p>
               </div>

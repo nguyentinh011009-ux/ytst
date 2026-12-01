@@ -466,6 +466,12 @@ function showPostEditor(postId = null) {
 
                 const lblUpdateTime = document.getElementById('lbl-update-time');
                 if (lblUpdateTime) lblUpdateTime.style.display = 'none';
+
+                const pTarget = document.getElementById('p-publish-target');
+                if (pTarget) pTarget.value = 'home';
+
+                const pCat = document.getElementById('p-mindcare-category');
+                if (pCat) pCat.value = 'cat-mental-health';
             }
         });
     } else {
@@ -477,14 +483,74 @@ function hidePostEditor() {
     switchTab('tab-posts');
 }
 
+const MINDCARE_CATEGORY_NAMES = {
+    'cat-stress': 'Căng thẳng & Lo âu',
+    'cat-mental-health': 'Sức khỏe tinh thần & Giấc ngủ',
+    'cat-study': 'Áp lực học tập & Thi cử',
+    'cat-emotions': 'Điều hòa cảm xúc',
+    'cat-friends': 'Tình bạn & Giao tiếp',
+    'cat-family': 'Gia đình & Thầy cô',
+    'cat-self': 'Phát triển bản thân',
+    'cat-help': 'Khi nào cần tìm giúp đỡ'
+};
+
+function toggleMindCareCategoryPicker() {
+    const selected = document.querySelector('input[name="post-target-radio"]:checked');
+    const wrap = document.getElementById('modal-mc-category-wrap');
+    if (!wrap) return;
+    wrap.style.display = (selected && (selected.value === 'mindcare' || selected.value === 'both')) ? 'block' : 'none';
+}
+
+function closePostPublishModal() {
+    const modal = document.getElementById('post-publish-target-modal');
+    if (modal) modal.style.display = 'none';
+}
+
 async function savePost() {
-    const contentData = getEditorContent(); // Lấy dữ liệu từ Tiptap
+    const contentData = getEditorContent();
+    const titleVal = (document.getElementById('p-title')?.value || '').trim();
+    if (!titleVal || !contentData) {
+        return sysAlert("Vui lòng nhập đủ Tiêu đề và Nội dung!", "warning");
+    }
+
+    const modal = document.getElementById('post-publish-target-modal');
+    if (!modal) {
+        return executeSavePost('home', 'cat-mental-health');
+    }
+
+    const currentTarget = document.getElementById('p-publish-target')?.value || 'home';
+    const currentCat = document.getElementById('p-mindcare-category')?.value || 'cat-mental-health';
+
+    const radio = document.querySelector(`input[name="post-target-radio"][value="${currentTarget}"]`)
+        || document.querySelector('input[name="post-target-radio"][value="home"]');
+    if (radio) radio.checked = true;
+
+    const catSelect = document.getElementById('modal-mc-category');
+    if (catSelect) catSelect.value = currentCat;
+
+    toggleMindCareCategoryPicker();
+    modal.style.display = 'flex';
+}
+
+async function confirmSavePostWithTarget() {
+    const selected = document.querySelector('input[name="post-target-radio"]:checked');
+    const target = selected ? selected.value : 'home';
+    const catId = document.getElementById('modal-mc-category')?.value || 'cat-mental-health';
+    closePostPublishModal();
+    await executeSavePost(target, catId);
+}
+
+async function executeSavePost(publishTarget = 'home', mindcareCategoryId = 'cat-mental-health') {
+    const contentData = getEditorContent();
     const id = document.getElementById('edit-post-id').value;
     const data = {
         title: document.getElementById('p-title').value,
         cover: document.getElementById('p-cover').value,
         content: contentData,
-        isPinned: document.getElementById('p-pin').checked
+        isPinned: document.getElementById('p-pin').checked,
+        publishTarget: publishTarget,
+        mindcareCategoryId: mindcareCategoryId,
+        mindcareCategoryName: MINDCARE_CATEGORY_NAMES[mindcareCategoryId] || 'Sức khỏe tinh thần & Giấc ngủ'
     };
 
     if (!data.title || !data.content) return sysAlert("Vui lòng nhập đủ Tiêu đề và Nội dung!", "warning");
@@ -501,6 +567,10 @@ async function savePost() {
             await db.collection("posts").add(data);
             sysAlert("Đã đăng bài mới thành công!", "success");
         }
+        try {
+            localStorage.removeItem('vts_posts_data');
+            localStorage.removeItem('vts_posts_time');
+        } catch (_) {}
         hidePostEditor();
     } catch (e) { 
         sysAlert("Lỗi khi lưu: " + e.message, "error"); 
@@ -549,12 +619,20 @@ function renderAdminPostsTable() {
 	const dateStr = (p.createdAt && p.createdAt.seconds) 
     ? new Date(p.createdAt.seconds * 1000).toLocaleDateString('vi-VN') 
     : 'Vừa xong';
+        const targetLabel = p.publishTarget === 'mindcare'
+            ? '<span style="color:#0062ff; font-weight:600;">MindCare</span>'
+            : (p.publishTarget === 'both'
+                ? '<span style="color:#059669; font-weight:600;">Trang chủ &amp; MindCare</span>'
+                : '<span style="color:#64748b;">Trang chủ</span>');
         body.innerHTML += `
             <tr>
                 <td>
                     <div style="display:flex; gap:10px; align-items:center;">
                         <img src="${p.cover}" style="width:50px; height:50px; border-radius:8px; object-fit:cover;">
-                        <strong>${p.title}</strong>
+                        <div>
+                            <strong>${p.title}</strong>
+                            <div style="font-size:0.78rem; margin-top:2px;">Hiển thị: ${targetLabel}</div>
+                        </div>
                     </div>
                 </td>
                 <td>${p.isPinned ? '<span style="color:#f59e0b">📌 Đã ghim</span>' : '<span style="color:#94a3b8">Thường</span>'}</td>
@@ -598,6 +676,12 @@ async function editPost(id) {
             // KIỂM TRA AN TOÀN TRƯỚC KHÍ GÁN .checked (CHỐNG LỖI NULL)
             const pPin = document.getElementById('p-pin');
             if (pPin) pPin.checked = p.isPinned || false;
+
+            const pTarget = document.getElementById('p-publish-target');
+            if (pTarget) pTarget.value = p.publishTarget || 'home';
+
+            const pCat = document.getElementById('p-mindcare-category');
+            if (pCat) pCat.value = p.mindcareCategoryId || 'cat-mental-health';
 
             const pUpdateTime = document.getElementById('p-update-time');
             if (pUpdateTime) pUpdateTime.checked = true;
@@ -4139,8 +4223,9 @@ function loadFusoftxNotis() {
 
                 const time = d.timestamp ? new Date(d.timestamp.seconds * 1000).toLocaleString('vi-VN') : 'Vừa xong';
                 const isSickAlert = d.type === 'sick_alert';
-                const borderCol = isRead ? '#cbd5e1' : (isSickAlert ? '#ef4444' : '#0062ff');
-                const icon = isSickAlert ? '🚨' : '📩';
+                const isMindCareUrgent = d.type === 'mindcare_alert' && (d.priority === 'urgent' || d.priority === 'priority');
+                const borderCol = isRead ? '#cbd5e1' : ((isSickAlert || isMindCareUrgent) ? '#ef4444' : '#0062ff');
+                const icon = isSickAlert ? '🚨' : (d.type === 'mindcare_alert' ? '🧠' : '📩');
                 const bgCol = isRead ? '#f8fafc' : '#ffffff';
                 const opacityStyle = isRead ? 'opacity: 0.75;' : 'opacity: 1;';
                 const statusIconCol = isRead ? '#10b981' : '#cbd5e1';
@@ -4234,8 +4319,17 @@ function openAdminNotiDetail(notiId) {
 
     if (noti.type === 'sick_alert' && noti.relatedAttendanceId) {
         sickActionBtn.style.display = 'inline-flex';
+        sickActionBtn.style.background = '#ef4444';
         sickActionBtn.innerHTML = '<i class="fas fa-stethoscope"></i> Chẩn đoán bệnh ngay';
         sickActionBtn.href = `baocao.html?editSickId=${noti.relatedAttendanceId}`;
+        sickActionBtn.onclick = () => {
+            markAdminNotiAsRead(notiId);
+        };
+    } else if (noti.type === 'mindcare_alert') {
+        sickActionBtn.style.display = 'inline-flex';
+        sickActionBtn.style.background = '#0062ff';
+        sickActionBtn.innerHTML = '<i class="fas fa-user-md"></i> Mở Cổng Chuyên viên';
+        sickActionBtn.href = `../mindcare/?portal=chuyen-vien`;
         sickActionBtn.onclick = () => {
             markAdminNotiAsRead(notiId);
         };

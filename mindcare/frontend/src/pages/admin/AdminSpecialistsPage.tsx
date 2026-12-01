@@ -78,13 +78,18 @@ function AdminSpecialistsInner() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="font-display text-2xl font-semibold text-slate-900">
-        Quản lý tài khoản chuyên viên tâm lý
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Tạo mới chuyên viên theo cơ chế mời đặt mật khẩu an toàn (không bao giờ lưu hoặc hiển thị mật khẩu rõ), khóa khẩn cấp và thu hồi token ngay lập tức.
-      </p>
+    <div>
+      <div className="border-b border-slate-200 pb-5">
+        <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
+          Nhân sự chuyên môn
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
+          Quản lý tài khoản chuyên viên tâm lý
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Tạo mới chuyên viên theo cơ chế mời đặt mật khẩu an toàn, khóa khẩn cấp và thu hồi token ngay lập tức.
+        </p>
+      </div>
 
       {error && (
         <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">

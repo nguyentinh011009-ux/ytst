@@ -48,6 +48,7 @@ export function TicketStatusText({ status }: { status: TicketStatus }) {
 const SESSION_LABELS: Record<SessionStatus, string> = {
   waiting_specialist: 'Đang chờ chuyên viên tiếp nhận',
   active: 'Đang trao đổi 1-1',
+  converted_to_ticket: 'Đã lưu thành phiếu hỗ trợ',
   ended: 'Đã kết thúc',
   purged: 'Đã xóa nội dung phiên',
   cancelled: 'Đã hủy'
@@ -65,6 +66,14 @@ export function SessionStatusText({ status }: { status: SessionStatus }) {
   if (status === 'active') {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-800">
+        <CircleDot className="h-3.5 w-3.5 shrink-0" />
+        <span>{SESSION_LABELS[status]}</span>
+      </span>
+    );
+  }
+  if (status === 'converted_to_ticket') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0062ff]">
         <CircleDot className="h-3.5 w-3.5 shrink-0" />
         <span>{SESSION_LABELS[status]}</span>
       </span>

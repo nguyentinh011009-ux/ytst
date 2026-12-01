@@ -31,61 +31,64 @@ function AdminDashboardInner() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div>
       <div className="border-b border-slate-200 pb-5">
-        <h1 className="font-display text-2xl font-semibold text-slate-900">
-          Quản trị YTS MindCare (Chỉ thống kê tổng hợp)
+        <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
+          Cổng Quản trị YTS MindCare
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
+          Bảng điều khiển (Chỉ Metadata)
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Quản trị viên quản lý chuyên viên, phân công phiếu theo metadata và cấu hình hệ thống. Nội dung tin nhắn tư vấn giữa học sinh và chuyên viên không hiển thị tại đây.
+          Quản trị chuyên viên, điều phối phiếu theo metadata và đồng bộ bài viết. Nội dung chat của học sinh luôn được bảo mật tuyệt đối.
         </p>
       </div>
 
       {error && (
-        <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">
+        <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       )}
 
       {data && (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-xs text-slate-500">Phiếu đang chờ tiếp nhận</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="yts-form-card p-5">
+            <p className="text-xs font-bold text-slate-500 uppercase">Phiếu đang chờ</p>
+            <p className="mt-2 font-display text-3xl font-extrabold text-slate-900 tabular-nums">
               {data.stats.pendingTickets}{' '}
-              <span className="text-xs font-normal text-slate-500">
+              <span className="font-mono text-xs font-medium text-slate-500">
                 / ngưỡng {data.pendingThreshold}
               </span>
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Đang xử lý: {data.stats.activeTickets} · Đã xóa nội dung: {data.stats.purgedTickets}
+            <p className="mt-1.5 text-xs text-slate-500">
+              Đang xử lý: {data.stats.activeTickets} · Đã xóa: {data.stats.purgedTickets}
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-xs text-slate-500">Chuyên viên đang hoạt động</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="yts-form-card p-5">
+            <p className="text-xs font-bold text-slate-500 uppercase">Chuyên viên hoạt động</p>
+            <p className="mt-2 font-display text-3xl font-extrabold text-slate-900 tabular-nums">
               {data.stats.activeSpecialists}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1.5 text-xs text-slate-500">
               Đang trực tuyến: {data.stats.onlineSpecialists}
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-xs text-slate-500">Phiên 1-1 & tỷ lệ xóa dữ liệu</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="yts-form-card p-5">
+            <p className="text-xs font-bold text-slate-500 uppercase">Phiên 1-1 đã purge</p>
+            <p className="mt-2 font-display text-3xl font-extrabold text-slate-900 tabular-nums">
               {data.stats.purgedSessions} / {data.stats.totalSessions}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Số phiên đã hoàn tất purge 9 bước</p>
+            <p className="mt-1.5 text-xs text-slate-500">Hoàn tất xóa 9 bước</p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-xs text-slate-500">Bài viết & đánh giá ẩn danh</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+          <div className="yts-form-card p-5">
+            <p className="text-xs font-bold text-slate-500 uppercase">Bài viết &amp; đánh giá</p>
+            <p className="mt-2 font-display text-3xl font-extrabold text-slate-900 tabular-nums">
               {data.stats.publishedArticles} bài
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1.5 text-xs text-slate-500">
               {data.stats.avgRating !== null
                 ? `Điểm TB: ${data.stats.avgRating}/5 (${data.stats.feedbackCount} lượt)`
                 : 'Chưa có lượt đánh giá'}
@@ -94,7 +97,7 @@ function AdminDashboardInner() {
         </div>
       )}
 
-      <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {[
           {
             to: '/admin/specialists',
@@ -111,14 +114,14 @@ function AdminDashboardInner() {
           {
             to: '/admin/articles',
             icon: BookOpen,
-            title: 'Quản trị bài viết 8 chủ đề',
-            desc: 'Soạn mới, xuất bản, ẩn bài viết và cập nhật nguồn tham khảo.'
+            title: 'Bài viết đồng bộ YTS',
+            desc: 'Quản lý vị trí hiển thị (Trang chủ / MindCare / Cả hai) và bài viết 8 chủ đề.'
           },
           {
             to: '/admin/settings',
             icon: Settings,
             title: 'Ngưỡng nhắc email (5–7) & AI',
-            desc: 'Cấu hình ngưỡng gửi email nhắc nhở, giờ hỗ trợ, hotline và phiên bản điều khoản.'
+            desc: 'Cấu hình ngưỡng gửi email nhắc nhở, giờ hỗ trợ, hotline và điều khoản.'
           },
           {
             to: '/admin/logs',
@@ -130,14 +133,14 @@ function AdminDashboardInner() {
           <Link
             key={card.to}
             to={card.to}
-            className="group rounded-xl border border-slate-200 bg-white p-5 transition hover:border-sky-300"
+            className="group yts-form-card p-6 transition hover:-translate-y-0.5 hover:border-[#0062ff]/50"
           >
-            <card.icon className="h-5 w-5 text-sky-700" />
-            <h2 className="mt-3 font-display text-base font-semibold text-slate-900">
+            <card.icon className="h-5 w-5 text-[#0062ff]" />
+            <h2 className="mt-3 font-display text-base font-bold text-slate-900 group-hover:text-[#0062ff]">
               {card.title}
             </h2>
-            <p className="mt-1 text-sm text-slate-600">{card.desc}</p>
-            <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-sky-700 group-hover:underline">
+            <p className="mt-1.5 text-sm text-slate-600">{card.desc}</p>
+            <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#0062ff] group-hover:underline">
               <span>Mở mục này</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </span>

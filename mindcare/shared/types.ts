@@ -17,6 +17,7 @@ export type TicketPriority = 'normal' | 'priority' | 'urgent';
 export type SessionStatus =
   | 'waiting_specialist'
   | 'active'
+  | 'converted_to_ticket'
   | 'ended'
   | 'purged'
   | 'cancelled';
@@ -91,6 +92,10 @@ export interface Article {
   categoryName: string;
   summary: string;
   content: string;
+  contentHtml?: string;
+  coverImageUrl?: string;
+  publishTarget?: 'home' | 'mindcare' | 'both';
+  sourceCollection?: 'posts' | 'mc_articles';
   readingTimeMinutes: number;
   featured: boolean;
   status: ArticleStatus;
@@ -130,6 +135,7 @@ export interface CounselingSession {
   status: SessionStatus;
   isLocked: boolean;
   purgeStatus: PurgeStatus;
+  convertedTicketId?: string | null;
   createdAt: string;
   acceptedAt: string | null;
   endedAt: string | null;
@@ -151,6 +157,7 @@ export interface SupportTicket {
   assignedSpecialistName: string | null;
   isLocked: boolean;
   purgeStatus: PurgeStatus;
+  convertedFromSessionId?: string | null;
   createdAt: string;
   updatedAt: string;
   acceptedAt: string | null;

@@ -140,6 +140,80 @@
   border-bottom: 1px solid #f1f5f9;
 }
 
+.yts-hero-banner {
+  background: var(--yts-primary-grad);
+  border-radius: 20px;
+  color: #ffffff;
+  box-shadow: 0 20px 40px -15px rgba(0, 98, 255, 0.35);
+}
+
+.yts-prose-html {
+  color: #1e293b;
+  line-height: 1.78;
+  font-size: 1rem;
+}
+
+.yts-prose-html h1,
+.yts-prose-html h2,
+.yts-prose-html h3 {
+  font-family: "Montserrat", system-ui, sans-serif;
+  font-weight: 700;
+  color: #0f172a;
+  margin-top: 1.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.yts-prose-html h2 {
+  font-size: 1.25rem;
+}
+
+.yts-prose-html h3 {
+  font-size: 1.075rem;
+}
+
+.yts-prose-html p {
+  margin-bottom: 1rem;
+}
+
+.yts-prose-html ul,
+.yts-prose-html ol {
+  margin-bottom: 1rem;
+  padding-left: 1.4rem;
+}
+
+.yts-prose-html ul {
+  list-style: disc;
+}
+
+.yts-prose-html ol {
+  list-style: decimal;
+}
+
+.yts-prose-html img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 14px;
+  margin: 1.25rem 0;
+  border: 1px solid #e2e8f0;
+}
+
+.yts-prose-html blockquote,
+.yts-prose-html .info-box,
+.yts-prose-html .important-box {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  margin: 1.1rem 0;
+  color: #0c4a6e;
+}
+
+.yts-prose-html a {
+  color: #0062ff;
+  text-decoration: underline;
+  font-weight: 600;
+}
+
 .yts-footer {
   background: #0f172a;
   color: #ffffff;

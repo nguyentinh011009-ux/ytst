@@ -16,10 +16,9 @@ import { resolveMindCareBasePath } from './config/runtime';
 import { HomePage } from './pages/student/HomePage';
 import { ArticlesPage } from './pages/student/ArticlesPage';
 import { ArticleDetailPage } from './pages/student/ArticleDetailPage';
-import { AIChatPage } from './pages/student/AIChatPage';
-import { CounselingHubPage } from './pages/student/CounselingHubPage';
+import { SupportHubPage } from './pages/student/SupportHubPage';
+import { SupportChatPage } from './pages/student/SupportChatPage';
 import { SessionRoomPage } from './pages/student/SessionRoomPage';
-import { TicketsPage } from './pages/student/TicketsPage';
 import { PrivacyPage } from './pages/student/PrivacyPage';
 import { SpecialistDashboardPage } from './pages/specialist/SpecialistDashboardPage';
 import { SpecialistTicketsPage } from './pages/specialist/SpecialistTicketsPage';
@@ -153,7 +152,7 @@ function MindCareRoutes() {
           }
         />
 
-        {/* Legacy /specialist aliases -> redirect cleanly into /chuyen-vien */}
+        {/* Legacy /specialist aliases */}
         <Route path="/specialist" element={<Navigate to="/chuyen-vien" replace />} />
         <Route path="/specialist/sessions" element={<Navigate to="/chuyen-vien/sessions" replace />} />
         <Route path="/specialist/tickets" element={<Navigate to="/chuyen-vien/tickets" replace />} />
@@ -185,10 +184,27 @@ function MindCareRoutes() {
           }
         />
         <Route
+          path="/support"
+          element={
+            <Layout>
+              <SupportHubPage />
+            </Layout>
+          }
+        />
+        <Route
+          path="/support/chat"
+          element={
+            <Layout>
+              <SupportChatPage />
+            </Layout>
+          }
+        />
+        {/* Clean aliases for legacy /chat, /counseling, /tickets bookmarks */}
+        <Route
           path="/chat"
           element={
             <Layout>
-              <AIChatPage />
+              <SupportChatPage />
             </Layout>
           }
         />
@@ -196,7 +212,15 @@ function MindCareRoutes() {
           path="/counseling"
           element={
             <Layout>
-              <CounselingHubPage />
+              <SupportHubPage />
+            </Layout>
+          }
+        />
+        <Route
+          path="/tickets"
+          element={
+            <Layout>
+              <SupportHubPage />
             </Layout>
           }
         />
@@ -205,14 +229,6 @@ function MindCareRoutes() {
           element={
             <Layout>
               <SessionRoomPage portal="student" />
-            </Layout>
-          }
-        />
-        <Route
-          path="/tickets"
-          element={
-            <Layout>
-              <TicketsPage />
             </Layout>
           }
         />

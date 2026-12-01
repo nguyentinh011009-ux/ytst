@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu, X, LogOut, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { resolveYtsRootPath } from '../config/runtime';
@@ -7,14 +7,23 @@ import { YTS_SCHOOL_LOGO_URL } from './RoleGuard';
 
 const STUDENT_NAV_ITEMS = [
   { to: '/', label: 'Trang chủ', end: true },
-  { to: '/articles', label: 'Thư viện tâm lý' },
-  { to: '/chat', label: 'Trò chuyện AI' },
-  { to: '/counseling', label: 'Tư vấn 1-1' },
-  { to: '/tickets', label: 'Phiếu hỗ trợ' }
+  { to: '/support', label: 'Trung tâm hỗ trợ' },
+  { to: '/articles', label: 'Thư viện tâm lý' }
 ];
+
+function isSupportPathActive(pathname: string): boolean {
+  return (
+    pathname.startsWith('/support') ||
+    pathname.startsWith('/chat') ||
+    pathname.startsWith('/counseling') ||
+    pathname.startsWith('/tickets') ||
+    pathname.startsWith('/session/')
+  );
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const { session, logoutMindCare, loginWithGoogle } = useAuth();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const ytsIndexHref = `${resolveYtsRootPath()}index.html`;
   const isStudentSignedIn = session?.role === 'STUDENT';
@@ -23,7 +32,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen flex-col bg-[#f8fafc] text-[#1e293b]">
       {/* Synchronized YTS Glass Header */}
       <header className="yts-glass-header sticky top-0 z-40">
-        <div className="mx-auto flex h-[68px] max-w-6xl items-center justify-between gap-4 px-4">
+        <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/" className="flex shrink-0 items-center gap-3 whitespace-nowrap">
             <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-white shadow-xs ring-1 ring-slate-200/70">
               <img
@@ -37,42 +46,50 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 Trường THPT Võ Thị Sáu · BRVT
               </span>
               <span className="yts-title-bottom text-base tracking-[2px] sm:text-lg">
-                PHÒNG Y TẾ · MINDCARE
+                YTS MINDCARE
               </span>
             </div>
           </Link>
 
           <nav
             aria-label="Điều hướng học sinh MindCare"
-            className="hidden items-center gap-1 lg:flex"
+            className="hidden items-center gap-1.5 md:flex"
           >
-            {STUDENT_NAV_ITEMS.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `shrink-0 whitespace-nowrap rounded-[10px] px-3 py-2 text-sm font-semibold transition ${
-                    isActive
-                      ? 'bg-[#f1f5f9] text-[#0062ff]'
-                      : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0062ff]'
-                  }`
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
+            {STUDENT_NAV_ITEMS.map((item) => {
+              const forceSupportActive =
+                item.to === '/support' && isSupportPathActive(location.pathname);
+
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `shrink-0 whitespace-nowrap rounded-[10px] px-3.5 py-2 text-sm font-semibold transition ${
+                      isActive || forceSupportActive
+                        ? 'bg-[#eff6ff] text-[#0062ff]'
+                        : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0062ff]'
+                    }`
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              );
+            })}
           </nav>
 
-          <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
+          <div className="hidden shrink-0 items-center gap-3 md:flex">
             {isStudentSignedIn ? (
               <>
                 <Link
                   to="/privacy"
-                  className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-[#1e293b] transition hover:border-[#0062ff]/40"
+                  className="shrink-0 whitespace-nowrap text-xs font-bold text-[#1e293b] transition hover:text-[#0062ff]"
                 >
                   {session.displayName}
                 </Link>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
                 <button
                   type="button"
                   onClick={() => void logoutMindCare()}
@@ -98,32 +115,37 @@ export function Layout({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 lg:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 md:hidden"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
         {mobileOpen && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
+          <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
             <nav className="flex flex-col gap-1">
-              {STUDENT_NAV_ITEMS.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) =>
-                    `rounded-xl px-3.5 py-2.5 text-sm font-semibold ${
-                      isActive
-                        ? 'bg-blue-50 text-[#0062ff]'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
+              {STUDENT_NAV_ITEMS.map((item) => {
+                const forceSupportActive =
+                  item.to === '/support' && isSupportPathActive(location.pathname);
+
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      `rounded-xl px-3.5 py-2.5 text-sm font-semibold ${
+                        isActive || forceSupportActive
+                          ? 'bg-blue-50 text-[#0062ff]'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                );
+              })}
               <Link
                 to="/privacy"
                 onClick={() => setMobileOpen(false)}
@@ -168,9 +190,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       <main className="flex-1">{children}</main>
 
-      {/* Synchronized Dark YTS Footer (Student-only links) */}
-      <footer className="yts-footer mt-16 px-4 py-12 text-center">
-        <div className="mx-auto max-w-5xl">
+      {/* Synchronized Dark YTS Footer */}
+      <footer className="yts-footer mt-16 px-4 py-10 text-center">
+        <div className="mx-auto max-w-6xl">
           <h3 className="font-display text-lg font-bold text-white">
             Phòng Y tế & Tổ Tư vấn Tâm lý · YTS MindCare
           </h3>
@@ -178,7 +200,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             Tầng trệt - Tòa B3, Trường THPT Võ Thị Sáu - Bà Rịa - Vũng Tàu, Ấp Hiệp Hòa, Xã Đất Đỏ, Thành phố Hồ Chí Minh.
           </p>
           <p className="mx-auto mt-1.5 max-w-2xl text-xs text-slate-400">
-            Thông tin trên chuyên trang chỉ hỗ trợ tâm lý học đường, không thay thế chẩn đoán y khoa hay cấp cứu khẩn cấp (111 / 115).
+            Thông tin hỗ trợ tâm lý học đường không thay thế chẩn đoán y khoa hay cấp cứu khẩn cấp (111 / 115).
           </p>
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-5 text-xs">

@@ -91,10 +91,15 @@ async function resolveTransport(): Promise<{
 }> {
   if (cachedTransportPromise) return cachedTransportPromise;
 
+  const hasApiOrigin = Boolean((import.meta.env.VITE_API_ORIGIN || '').trim());
+  const enableProbeFlag = import.meta.env.VITE_ENABLE_BACKEND_PROBE === 'true';
+  const isLocalDevServer =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    ['5173', '3000', '3100'].includes(window.location.port);
+
   const shouldProbeBackend =
-    import.meta.env.DEV ||
-    Boolean((import.meta.env.VITE_API_ORIGIN || '').trim()) ||
-    import.meta.env.VITE_ENABLE_BACKEND_PROBE === 'true';
+    hasApiOrigin || enableProbeFlag || (import.meta.env.DEV && isLocalDevServer);
 
   cachedTransportPromise = (async () => {
     if (shouldProbeBackend) {
@@ -278,6 +283,18 @@ export const mindCareApi = {
     return firestoreDirect.saveArticle(payload);
   },
 
+  updateSharedPostTarget: async (
+    articleId: string,
+    publishTarget: 'home' | 'mindcare' | 'both',
+    mindcareCategoryId?: string
+  ) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return firestoreDirect.updateSharedPostTarget(articleId, publishTarget, mindcareCategoryId);
+    }
+    return firestoreDirect.updateSharedPostTarget(articleId, publishTarget, mindcareCategoryId);
+  },
+
   deleteArticle: async (id: string) => {
     const { mode } = await resolveTransport();
     if (mode === 'backend_api') {
@@ -401,6 +418,17 @@ export const mindCareApi = {
     return firestoreDirect.endSession(id, portalHint || inferCurrentPortalFromLocation());
   },
 
+  convertSessionToTicket: async (sessionId: string) => {
+    return firestoreDirect.convertSessionToTicket(sessionId);
+  },
+
+  deleteSessionPermanently: async (sessionId: string, portalHint?: PortalKind) => {
+    return firestoreDirect.deleteSessionPermanently(
+      sessionId,
+      portalHint || inferCurrentPortalFromLocation()
+    );
+  },
+
   // Support Tickets
   createTicket: async (payload: { topic: string; priority: TicketPriority; message: string }) => {
     const { mode } = await resolveTransport();
@@ -470,6 +498,13 @@ export const mindCareApi = {
       );
     }
     return firestoreDirect.transferTicket(id, targetSpecialistId);
+  },
+
+  deleteTicketPermanently: async (ticketId: string, portalHint?: PortalKind) => {
+    return firestoreDirect.deleteTicketPermanently(
+      ticketId,
+      portalHint || inferCurrentPortalFromLocation()
+    );
   },
 
   uploadAttachment: async (scopeType: 'session' | 'ticket', scopeId: string, file: File) => {

@@ -36,12 +36,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AdminGuard>
-      <div className="min-h-screen bg-[#f1f5f9] lg:grid lg:grid-cols-[270px_1fr]">
+      <div className="min-h-screen bg-[#f1f5f9] font-sans lg:grid lg:grid-cols-[260px_1fr]">
         {/* Mobile Top Bar */}
         <header className="yts-admin-sidebar flex items-center justify-between px-4 py-3.5 lg:hidden">
           <div>
-            <p className="font-display text-base font-bold text-white">Y TẾ SỐ · ADMIN</p>
-            <p className="text-[11px] text-slate-300 uppercase">Quản trị MindCare</p>
+            <p className="font-display text-base font-extrabold text-white">Y TẾ SỐ · ADMIN</p>
+            <p className="text-[11px] font-medium text-slate-300 uppercase">Quản trị MindCare</p>
           </div>
           <button
             type="button"
@@ -53,7 +53,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </button>
         </header>
 
-        {/* Sidebar synchronized 1:1 with /admin/admin.html */}
+        {/* Sidebar synchronized with /admin/admin.html */}
         <aside
           className={`yts-admin-sidebar flex-col justify-between p-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto ${
             mobileOpen ? 'flex' : 'hidden'
@@ -61,8 +61,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         >
           <div>
             <div className="mb-6 hidden text-center lg:block">
-              <h2 className="font-display text-xl font-bold text-white">Y TẾ SỐ</h2>
-              <span className="mt-1 block text-[11px] tracking-wider text-[#94a3b8] uppercase">
+              <h2 className="font-display text-xl font-extrabold tracking-wide text-white">
+                Y TẾ SỐ
+              </h2>
+              <span className="mt-1 block text-[11px] font-semibold tracking-wider text-[#94a3b8] uppercase">
                 THPT VÕ THỊ SÁU - BÀ RỊA VŨNG TÀU
               </span>
             </div>
@@ -124,7 +126,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </aside>
 
-        <main className="min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="min-w-0 p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto w-full max-w-[1440px]">{children}</div>
+        </main>
       </div>
     </AdminGuard>
   );

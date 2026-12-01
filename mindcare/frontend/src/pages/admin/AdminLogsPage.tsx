@@ -21,13 +21,18 @@ function AdminLogsInner() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="font-display text-2xl font-semibold text-slate-900">
-        Nhật ký vận hành & nhắc nhở email
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Chỉ ghi nhận hành động quản trị và thống kê gửi email (không bao giờ ghi nội dung tâm lý của học sinh).
-      </p>
+    <div>
+      <div className="border-b border-slate-200 pb-5">
+        <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
+          Giám sát minh bạch
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
+          Nhật ký vận hành &amp; nhắc nhở email
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Chỉ ghi nhận hành động quản trị và thống kê gửi email (không bao giờ ghi nội dung tâm lý của học sinh).
+        </p>
+      </div>
 
       {error && (
         <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">

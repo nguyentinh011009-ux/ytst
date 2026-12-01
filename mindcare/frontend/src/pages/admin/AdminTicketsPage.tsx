@@ -46,13 +46,18 @@ function AdminTicketsInner() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="font-display text-2xl font-semibold text-slate-900">
-        Điều phối phiếu hỗ trợ (Chỉ Metadata)
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Quản trị viên chỉ xem mã phiếu, chủ đề, trạng thái và chuyên viên phụ trách để điều phối; nội dung tin nhắn tâm lý luôn được giữ riêng tư.
-      </p>
+    <div>
+      <div className="border-b border-slate-200 pb-5">
+        <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
+          Phân công điều phối
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
+          Điều phối phiếu hỗ trợ (Chỉ Metadata)
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Quản trị viên chỉ xem mã phiếu, chủ đề, trạng thái và chuyên viên phụ trách; nội dung tin nhắn tâm lý luôn được giữ riêng tư.
+        </p>
+      </div>
 
       {error && (
         <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">

@@ -28,35 +28,44 @@ function SpecialistProfileInner() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="font-display text-2xl font-semibold text-slate-900">
-        Hồ sơ & trạng thái trực tuyến
-      </h1>
+    <div>
+      <div className="border-b border-slate-200 pb-5">
+        <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
+          Cấu hình cá nhân
+        </p>
+        <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
+          Hồ sơ &amp; trạng thái trực tuyến
+        </h1>
+      </div>
 
       {specialist && (
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
-          <dl className="grid gap-4 sm:grid-cols-2 text-sm">
+        <div className="yts-form-card mt-6 p-6 sm:p-8">
+          <dl className="grid gap-5 sm:grid-cols-2 text-sm">
             <div>
-              <dt className="text-xs text-slate-500">Họ và tên</dt>
-              <dd className="mt-0.5 font-medium text-slate-900">{specialist.fullName}</dd>
+              <dt className="text-xs font-bold text-slate-500 uppercase">Họ và tên</dt>
+              <dd className="mt-1 font-display text-base font-bold text-slate-900">
+                {specialist.fullName}
+              </dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Email công việc</dt>
-              <dd className="mt-0.5 font-mono text-slate-800">{specialist.workEmail}</dd>
+              <dt className="text-xs font-bold text-slate-500 uppercase">Email công việc</dt>
+              <dd className="mt-1 font-mono text-slate-800">{specialist.workEmail}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Chức danh</dt>
-              <dd className="mt-0.5 text-slate-800">{specialist.title}</dd>
+              <dt className="text-xs font-bold text-slate-500 uppercase">Chức danh</dt>
+              <dd className="mt-1 text-slate-800">{specialist.title}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Lĩnh vực chuyên môn</dt>
-              <dd className="mt-0.5 text-slate-800">{specialist.specialty}</dd>
+              <dt className="text-xs font-bold text-slate-500 uppercase">Lĩnh vực chuyên môn</dt>
+              <dd className="mt-1 text-slate-800">{specialist.specialty}</dd>
             </div>
           </dl>
 
-          <div className="mt-6 border-t border-slate-100 pt-5">
-            <p className="text-sm font-medium text-slate-900">Trạng thái tiếp nhận phiên 1-1</p>
-            <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-6 border-t border-slate-100 pt-6">
+            <p className="font-display text-sm font-bold text-slate-900">
+              Trạng thái tiếp nhận phiên 1-1
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2.5">
               {(
                 [
                   { val: 'online', label: 'Trực tuyến (nhận phiên ngay)' },
@@ -69,9 +78,9 @@ function SpecialistProfileInner() {
                   type="button"
                   disabled={saving}
                   onClick={() => void handleAvailability(item.val)}
-                  className={`rounded-lg border px-4 py-2 text-xs font-medium transition ${
+                  className={`rounded-xl border px-4 py-2.5 text-xs font-bold transition ${
                     specialist.availability === item.val
-                      ? 'border-sky-700 bg-sky-700 text-white'
+                      ? 'yts-btn-primary border-transparent'
                       : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -79,7 +88,7 @@ function SpecialistProfileInner() {
                 </button>
               ))}
             </div>
-            {notice && <p className="mt-3 text-xs text-teal-800">{notice}</p>}
+            {notice && <p className="mt-3 text-xs font-medium text-teal-800">{notice}</p>}
           </div>
         </div>
       )}

@@ -1,7 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Send, Paperclip, Lock, CheckCircle2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Send,
+  Paperclip,
+  Lock,
+  CheckCircle2,
+  FilePlus2,
+  Trash2,
+  ArrowRight
+} from 'lucide-react';
 import { SpecialistGuard, StudentGuard } from '../../components/RoleGuard';
+import { ConfirmModal } from '../../components/ConfirmModal';
 import { SessionStatusText } from '../../components/StatusText';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
 import { mindCareApi, type PurgeSummaryResponse } from '../../services/api';
@@ -11,6 +21,7 @@ import type { PortalKind } from '../../services/firestoreDirect';
 
 function SessionRoomInner({ portal }: { portal: PortalKind }) {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const { session: authSession } = useAuth();
   const [session, setSession] = useState<CounselingSession | null>(null);
   const [messages, setMessages] = useState<SessionMessage[]>([]);
@@ -21,6 +32,9 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
   const [uploading, setUploading] = useState(false);
   const [ending, setEnding] = useState(false);
   const [purgeSummary, setPurgeSummary] = useState<PurgeSummaryResponse | null>(null);
+
+  const [confirmMode, setConfirmMode] = useState<'convert' | 'delete' | null>(null);
+  const [modalBusy, setModalBusy] = useState(false);
 
   const [rating, setRating] = useState(5);
   const [feedbackComment, setFeedbackComment] = useState('');
@@ -98,6 +112,27 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
     }
   };
 
+  const handleConfirmModal = async () => {
+    if (!confirmMode) return;
+    setModalBusy(true);
+    setError(null);
+    try {
+      if (confirmMode === 'convert') {
+        const res = await mindCareApi.convertSessionToTicket(id);
+        setConfirmMode(null);
+        navigate(`/chuyen-vien/tickets?ticketId=${encodeURIComponent(res.ticket.id)}`);
+      } else {
+        await mindCareApi.deleteSessionPermanently(id, portal);
+        setConfirmMode(null);
+        navigate('/chuyen-vien/sessions', { replace: true });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể thực hiện thao tác.');
+      setModalBusy(false);
+      setConfirmMode(null);
+    }
+  };
+
   const handleSendFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -113,11 +148,11 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
     }
   };
 
-  const backPath = portal === 'specialist' ? '/chuyen-vien/sessions' : '/counseling';
+  const backPath = portal === 'specialist' ? '/chuyen-vien/sessions' : '/support';
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-10">
+      <div className="mx-auto max-w-6xl px-4 py-10">
         <div className="h-72 animate-pulse rounded-2xl bg-slate-200/70" />
       </div>
     );
@@ -125,7 +160,7 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
 
   if (!session) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-10">
+      <div className="mx-auto max-w-4xl px-4 py-10">
         <div className="yts-form-card p-6">
           <p className="text-sm text-rose-700">{error || 'Không tìm thấy phiên tư vấn.'}</p>
           <Link to={backPath} className="mt-3 inline-block text-sm font-semibold text-[#0062ff] underline">
@@ -137,9 +172,10 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
   }
 
   const isPurged = session.purgeStatus === 'purged' || session.isLocked;
+  const isConverted = session.status === 'converted_to_ticket' && Boolean(session.convertedTicketId);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
+    <div className="mx-auto max-w-6xl px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to={backPath}
@@ -149,19 +185,41 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
           <span>Quay lại</span>
         </Link>
 
-        {!isPurged && (
-          <button
-            type="button"
-            disabled={ending}
-            onClick={() => void handleEndSession()}
-            className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
-          >
-            {ending ? 'Đang xóa dữ liệu phiên...' : 'Kết thúc & xóa nội dung phiên'}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {portal === 'specialist' && !isPurged && (
+            <button
+              type="button"
+              onClick={() => setConfirmMode('convert')}
+              className="yts-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+            >
+              <FilePlus2 className="h-3.5 w-3.5" />
+              <span>Lưu thành Phiếu hỗ trợ</span>
+            </button>
+          )}
+          {!isPurged && (
+            <button
+              type="button"
+              disabled={ending}
+              onClick={() => void handleEndSession()}
+              className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            >
+              {ending ? 'Đang xóa dữ liệu...' : 'Kết thúc & xóa nội dung'}
+            </button>
+          )}
+          {portal === 'specialist' && (
+            <button
+              type="button"
+              onClick={() => setConfirmMode('delete')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Xóa vĩnh viễn</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <div className="yts-form-card mt-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-xs text-slate-500 tabular-nums">
             Mã phiên: {session.sessionCode}
@@ -174,7 +232,7 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
         <p className="mt-1 text-xs text-slate-600">
           {session.specialistName
             ? `Chuyên viên phụ trách: ${session.specialistName}`
-            : 'Đang chờ chuyên viên tiếp nhận... Bạn vẫn có thể để lại lời nhắn hoặc chuyển sang tạo phiếu hỗ trợ.'}
+            : 'Đang chờ chuyên viên tiếp nhận... Bạn vẫn có thể để lại lời nhắn hoặc quay lại Trung tâm hỗ trợ.'}
         </p>
       </div>
 
@@ -184,7 +242,31 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
         </div>
       )}
 
-      {isPurged ? (
+      {isConverted ? (
+        <div className="mt-5 rounded-2xl border border-blue-200 bg-blue-50/70 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900">
+                Cuộc trò chuyện này đã được lưu thành Phiếu hỗ trợ để tiếp tục theo dõi
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Toàn bộ nội dung đã được chuyển an toàn sang phiếu mới để bạn và chuyên viên tiếp tục trao đổi.
+              </p>
+            </div>
+            <Link
+              to={
+                portal === 'specialist'
+                  ? `/chuyen-vien/tickets?ticketId=${encodeURIComponent(session.convertedTicketId!)}`
+                  : `/support?ticket=${encodeURIComponent(session.convertedTicketId!)}`
+              }
+              className="yts-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 text-xs"
+            >
+              <span>Mở Phiếu hỗ trợ</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      ) : isPurged ? (
         <div className="mt-5 space-y-5">
           <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-6">
             <div className="flex items-start gap-3">
@@ -194,12 +276,11 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
                   Phiên tư vấn đã kết thúc và xóa sạch nội dung tạm thời
                 </h2>
                 <p className="mt-1 text-sm text-slate-700">
-                  Hệ thống đã thực hiện quy trình 9 bước: khóa phiên, xóa toàn bộ tin nhắn mã hóa, xóa tệp đính kèm tạm thời và hủy khóa giải mã phiên.
+                  Hệ thống đã khóa phiên, xóa toàn bộ tin nhắn mã hóa và hủy khóa giải mã phiên.
                 </p>
                 <p className="mt-2 font-mono text-xs text-slate-600 tabular-nums">
                   Đã xóa: {purgeSummary?.deletedMessagesCount ?? session.deletedMessagesCount} tin nhắn ·{' '}
                   {purgeSummary?.deletedAttachmentsCount ?? session.deletedAttachmentsCount} tệp ·{' '}
-                  Thời điểm xóa:{' '}
                   {session.purgedAt ? new Date(session.purgedAt).toLocaleString('vi-VN') : 'Vừa xong'}
                 </p>
               </div>
@@ -231,7 +312,7 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
                 rows={2}
                 value={feedbackComment}
                 onChange={(e) => setFeedbackComment(e.target.value)}
-                placeholder="Góp ý ngắn cho dịch vụ tư vấn (không ghi thông tin cá nhân)..."
+                placeholder="Góp ý ngắn cho dịch vụ tư vấn..."
                 className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
               <button type="submit" className="yts-btn-primary mt-3 px-4 py-2 text-sm">
@@ -243,13 +324,13 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
           {feedbackSent && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
               <CheckCircle2 className="h-4 w-4" />
-              <span>Cảm ơn bạn đã gửi đánh giá ẩn danh để MindCare phục vụ tốt hơn.</span>
+              <span>Cảm ơn bạn đã gửi đánh giá ẩn danh.</span>
             </div>
           )}
         </div>
       ) : (
-        <div className="mt-5 rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <div className="max-h-[420px] min-h-[240px] space-y-3 overflow-y-auto p-5">
+        <div className="yts-form-card mt-5 overflow-hidden">
+          <div className="max-h-[460px] min-h-[280px] space-y-3 overflow-y-auto p-5">
             {messages.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-500">
                 Chưa có tin nhắn. Nội dung trao đổi trong phòng này được mã hóa tạm thời theo khóa riêng của phiên.
@@ -274,7 +355,7 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
                     className={`flex ${isSelf ? 'justify-end' : 'justify-start'}`}
                   >
                     <div
-                      className={`max-w-[82%] rounded-xl px-4 py-3 text-sm ${
+                      className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm ${
                         isSelf
                           ? 'bg-[#0062ff] text-white'
                           : 'border border-slate-200 bg-slate-50 text-slate-900'
@@ -340,6 +421,25 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
           </form>
         </div>
       )}
+
+      <ConfirmModal
+        open={confirmMode !== null}
+        tone={confirmMode === 'convert' ? 'primary' : 'danger'}
+        title={
+          confirmMode === 'convert'
+            ? 'Lưu cuộc trò chuyện thành Phiếu hỗ trợ?'
+            : 'Xóa vĩnh viễn phiên trò chuyện này?'
+        }
+        description={
+          confirmMode === 'convert'
+            ? 'Hệ thống sẽ sao chép các tin nhắn hiện tại sang Phiếu hỗ trợ mới ở trạng thái Đang xử lý và khóa phiên chat 1-1 này.'
+            : 'Phiên tư vấn, toàn bộ tin nhắn mã hóa và khóa giải mã sẽ bị xóa vĩnh viễn khỏi cơ sở dữ liệu.'
+        }
+        confirmLabel={confirmMode === 'convert' ? 'Lưu thành Phiếu' : 'Xóa vĩnh viễn'}
+        busy={modalBusy}
+        onConfirm={() => void handleConfirmModal()}
+        onCancel={() => setConfirmMode(null)}
+      />
     </div>
   );
 }

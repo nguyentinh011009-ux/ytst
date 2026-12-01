@@ -26,12 +26,12 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
 
   return (
     <SpecialistGuard>
-      <div className="min-h-screen bg-[#f1f5f9] lg:grid lg:grid-cols-[270px_1fr]">
+      <div className="min-h-screen bg-[#f1f5f9] font-sans lg:grid lg:grid-cols-[260px_1fr]">
         {/* Mobile Header */}
         <header className="yts-admin-sidebar flex items-center justify-between px-4 py-3.5 lg:hidden">
           <div>
-            <p className="font-display text-base font-bold text-white">YTS MINDCARE</p>
-            <p className="text-[11px] text-slate-300 uppercase">Cổng Chuyên viên Tâm lý</p>
+            <p className="font-display text-base font-extrabold text-white">YTS MINDCARE</p>
+            <p className="text-[11px] font-medium text-slate-300 uppercase">Cổng Chuyên viên Tâm lý</p>
           </div>
           <button
             type="button"
@@ -45,20 +45,22 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
 
         {/* Sidebar */}
         <aside
-          className={`yts-admin-sidebar flex-col justify-between p-5 lg:sticky lg:top-0 lg:flex lg:h-screen ${
+          className={`yts-admin-sidebar flex-col justify-between p-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto ${
             mobileOpen ? 'flex' : 'hidden'
           }`}
         >
           <div>
             <div className="mb-6 hidden text-center lg:block">
-              <h2 className="font-display text-xl font-bold text-white">Y TẾ SỐ</h2>
-              <p className="mt-1 text-[11px] tracking-wider text-slate-400 uppercase">
+              <h2 className="font-display text-xl font-extrabold tracking-wide text-white">
+                Y TẾ SỐ
+              </h2>
+              <p className="mt-1 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
                 Tổ Tư vấn Tâm lý · THPT Võ Thị Sáu
               </p>
             </div>
 
             <div className="mb-6 rounded-xl border border-white/10 bg-white/5 p-3.5 text-center">
-              <p className="text-xs font-medium text-sky-300">Chuyên viên Tâm lý</p>
+              <p className="text-xs font-semibold text-sky-300">Chuyên viên Tâm lý</p>
               <p className="mt-1 font-display text-sm font-bold text-white">
                 {session?.displayName}
               </p>
@@ -91,7 +93,7 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
                 </p>
                 <Link to="/articles" className="yts-admin-tab-btn">
                   <ExternalLink className="h-4 w-4 shrink-0" />
-                  <span>Thư viện bài viết</span>
+                  <span>Thư viện tâm lý</span>
                 </Link>
               </div>
             </nav>
@@ -109,7 +111,9 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
           </div>
         </aside>
 
-        <main className="min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="min-w-0 p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto w-full max-w-[1440px]">{children}</div>
+        </main>
       </div>
     </SpecialistGuard>
   );

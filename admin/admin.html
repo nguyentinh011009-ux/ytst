@@ -324,6 +324,8 @@
         </button>
     </div>
     <input type="hidden" id="edit-post-id">
+    <input type="hidden" id="p-publish-target" value="home">
+    <input type="hidden" id="p-mindcare-category" value="cat-mental-health">
 </div>
 
 <div style="display:flex; gap:30px; background: #f8fafc; padding: 15px 20px; border-radius: 10px; border: 1px solid #e2e8f0; margin-bottom: 25px;">
@@ -2046,11 +2048,65 @@
 <div id="admin-noti-modal" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 10001; align-items: flex-start; justify-content: flex-end; padding: 20px;">
     <div class="form-card fade-in" style="width: 100%; max-width: 400px; max-height: 80vh; overflow-y: auto; position: relative; padding: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); margin-top: 50px;">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 15px;">
-            <h3 style="margin: 0; color: #0062ff;"><i class="fas fa-bell"></i> Thông báo FUSoftX</h3>
+            <h3 style="margin: 0; color: #0062ff;"><i class="fas fa-bell"></i> Thông báo Hệ thống</h3>
             <button onclick="toggleAdminNotiModal()" style="background: none; border: none; font-size: 1.5rem; color: #94a3b8; cursor: pointer;">&times;</button>
         </div>
         <div id="admin-notifications-list" style="display: flex; flex-direction: column; gap: 10px;">
             <!-- JS đổ dữ liệu -->
+        </div>
+    </div>
+</div>
+
+<!-- POPUP: CHỌN NƠI HIỂN THỊ BÀI VIẾT KHI LƯU -->
+<div id="post-publish-target-modal" class="modal" style="display:none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.78); z-index: 10010; align-items: center; justify-content: center; padding: 20px;">
+    <div class="form-card fade-in" style="width: 100%; max-width: 500px; position: relative; padding: 28px; border-radius: 18px; background: white;">
+        <button type="button" onclick="closePostPublishModal()" style="position: absolute; top: 16px; right: 16px; background: #f1f5f9; border: none; width: 34px; height: 34px; border-radius: 50%; font-size: 1.25rem; color: #64748b; cursor: pointer;">&times;</button>
+        <h3 style="margin: 0 0 6px; color: #0f172a; font-size: 1.2rem;"><i class="fas fa-share-square" style="color:#0062ff;"></i> Chọn nơi hiển thị bài viết</h3>
+        <p style="margin: 0 0 18px; color: #64748b; font-size: 0.9rem;">Bạn muốn bài viết này xuất hiện ở đâu sau khi lưu?</p>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;">
+            <label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1.5px solid #e2e8f0; border-radius: 12px; cursor: pointer; background: #f8fafc;">
+                <input type="radio" name="post-target-radio" value="home" onchange="toggleMindCareCategoryPicker()" style="margin-top: 4px; width: 17px; height: 17px;">
+                <div>
+                    <strong style="color: #0f172a; display: block;">Trang chủ Y tế số</strong>
+                    <span style="font-size: 0.82rem; color: #64748b;">Hiển thị trên trang chủ cổng thông tin chính.</span>
+                </div>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1.5px solid #e2e8f0; border-radius: 12px; cursor: pointer; background: #f8fafc;">
+                <input type="radio" name="post-target-radio" value="mindcare" onchange="toggleMindCareCategoryPicker()" style="margin-top: 4px; width: 17px; height: 17px;">
+                <div>
+                    <strong style="color: #0062ff; display: block;">Chuyên trang Tâm lý (YTS MindCare)</strong>
+                    <span style="font-size: 0.82rem; color: #64748b;">Chỉ hiển thị trong Thư viện &amp; Trang chủ MindCare.</span>
+                </div>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1.5px solid #e2e8f0; border-radius: 12px; cursor: pointer; background: #f8fafc;">
+                <input type="radio" name="post-target-radio" value="both" onchange="toggleMindCareCategoryPicker()" style="margin-top: 4px; width: 17px; height: 17px;">
+                <div>
+                    <strong style="color: #059669; display: block;">Cả hai (Trang chủ &amp; MindCare)</strong>
+                    <span style="font-size: 0.82rem; color: #64748b;">Đồng bộ xuất hiện cả trang chủ Y tế số lẫn MindCare.</span>
+                </div>
+            </label>
+        </div>
+
+        <div id="modal-mc-category-wrap" style="display: none; margin-bottom: 18px;">
+            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: #334155; margin-bottom: 6px;">Chủ đề trên YTS MindCare:</label>
+            <select id="modal-mc-category" style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; background: white;">
+                <option value="cat-stress">Căng thẳng &amp; Lo âu</option>
+                <option value="cat-mental-health">Sức khỏe tinh thần &amp; Giấc ngủ</option>
+                <option value="cat-study">Áp lực học tập &amp; Thi cử</option>
+                <option value="cat-emotions">Điều hòa cảm xúc</option>
+                <option value="cat-friends">Tình bạn &amp; Giao tiếp</option>
+                <option value="cat-family">Gia đình &amp; Thầy cô</option>
+                <option value="cat-self">Phát triển bản thân</option>
+                <option value="cat-help">Khi nào cần tìm giúp đỡ</option>
+            </select>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+            <button type="button" onclick="closePostPublishModal()" class="btn" style="background: #f1f5f9; color: #475569;">Hủy</button>
+            <button type="button" onclick="confirmSavePostWithTarget()" class="btn btn-primary" style="background: linear-gradient(135deg, #0062ff 0%, #00d4ff 100%); font-weight: bold;">
+                <i class="fas fa-check"></i> Xác nhận &amp; Lưu
+            </button>
         </div>
     </div>
 </div>
