@@ -1,45 +1,43 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Send,
   Wind,
   ArrowUpRight,
   AlertCircle,
-  Users,
   FileText,
   ArrowLeft,
-  CheckCircle2
+  CheckCircle2,
+  ShieldCheck,
+  Pencil
 } from 'lucide-react';
 import { RoleGuard } from '../../components/RoleGuard';
 import { ConsentGate } from '../../components/ConsentGate';
 import { EmergencySafetyCard } from '../../components/EmergencySafetyCard';
 import { mindCareApi } from '../../services/api';
-import { SUPPORT_TOPICS } from '@shared/constants';
-import type { AIChatResponse, AIChatTurn, TicketPriority } from '@shared/types';
-
-function studentRequestedHandoff(message: string): boolean {
-  const lower = message.toLowerCase();
-  return [
-    'chuyên viên',
-    'tư vấn 1-1',
-    'tư vấn trực tiếp',
-    'gặp cô',
-    'gặp thầy',
-    'người thật',
-    'tạo phiếu',
-    'gửi phiếu',
-    'hỗ trợ trực tiếp'
-  ].some((kw) => lower.includes(kw));
-}
+import { useAuth } from '../../auth/AuthContext';
+import {
+  advanceIntakeAnswer,
+  assessTriageAfterAiTurn,
+  buildFormattedTicketMessage,
+  createInitialIntakeState,
+  formatStudentPublicLabel,
+  getIntakeQuestion,
+  type TicketIntakeState,
+  updateIntakeDraftField
+} from '../../utils/aiSupportFlow';
+import { PSYCHOLOGY_PORTAL_FULL_NAME, SUPPORT_TOPICS } from '@shared/constants';
+import type { AIChatResponse, AIChatTurn, IdentityMode, TicketPriority } from '@shared/types';
 
 function SupportChatInner() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { session: authSession } = useAuth();
 
   const [turns, setTurns] = useState<AIChatTurn[]>([
     {
       role: 'assistant',
-      content:
-        'Chào bạn, mình là trợ lý lắng nghe ban đầu của YTS MindCare. Bạn đang băn khoăn hay áp lực điều gì hôm nay? Cứ chia sẻ thoải mái nhé — nếu cần trò chuyện trực tiếp với chuyên viên tâm lý hoặc tạo phiếu hỗ trợ, mình sẽ điều phối ngay cho bạn.',
+      content: `Chào bạn, mình là trợ lý AI lắng nghe và điều phối hỗ trợ của ${PSYCHOLOGY_PORTAL_FULL_NAME}. Hôm nay bạn đang băn khoăn hay áp lực điều gì? Hãy chia sẻ để mình lắng nghe và điều phối hình thức hỗ trợ phù hợp nhất cho bạn nhé.`,
       timestamp: new Date().toISOString()
     }
   ]);
@@ -49,35 +47,66 @@ function SupportChatInner() {
   const [showBreathing, setShowBreathing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Coordinator panel state ('none' | 'specialist' | 'ticket' | 'ticket_created')
-  const [coordinatorMode, setCoordinatorMode] = useState<
-    'none' | 'specialist' | 'ticket' | 'ticket_created'
-  >('none');
-  const [coordTopic, setCoordTopic] = useState(SUPPORT_TOPICS[0]);
-  const [coordPriority, setCoordPriority] = useState<TicketPriority>('normal');
-  const [coordNote, setCoordNote] = useState('');
+  // Specialist handoff confirmation (only opened when AI coordinates AND specialist online > 0)
+  const [specialistConfirmOpen, setSpecialistConfirmOpen] = useState(false);
+  const [specialistTopic, setSpecialistTopic] = useState(SUPPORT_TOPICS[0]);
+  const [specialistPriority, setSpecialistPriority] = useState<TicketPriority>('normal');
+  const [specialistNote, setSpecialistNote] = useState('');
+  const [specialistIdentityMode, setSpecialistIdentityMode] =
+    useState<IdentityMode>('anonymous');
+  const [specialistTermsAccepted, setSpecialistTermsAccepted] = useState(false);
   const [coordinating, setCoordinating] = useState(false);
+
+  // Guided step-by-step AI ticket intake state
+  const [intakeState, setIntakeState] = useState<TicketIntakeState | null>(null);
+  const [editingField, setEditingField] = useState<
+    'topic' | 'priority' | 'identityMode' | 'details' | null
+  >(null);
   const [createdTicketInfo, setCreatedTicketInfo] = useState<{
     id: string;
     code: string;
   } | null>(null);
 
-  const openCoordinator = (mode: 'specialist' | 'ticket') => {
-    const latestStudentMsg = [...turns].reverse().find((t) => t.role === 'user')?.content || '';
-    if (!coordNote && latestStudentMsg) {
-      setCoordNote(latestStudentMsg.slice(0, 600));
-    }
-    if (lastResponse?.riskLevel === 'critical') {
-      setCoordPriority('urgent');
-    } else if (lastResponse?.shouldEscalate && coordPriority === 'normal') {
-      setCoordPriority('priority');
-    }
-    setCoordinatorMode(mode);
+  const startGuidedTicketIntake = (params: {
+    fallbackFromSpecialist?: boolean;
+    suggestedTopic?: string;
+    suggestedPriority?: TicketPriority;
+    introMessage: string;
+    initialDetails?: string;
+  }) => {
+    const nextIntake = createInitialIntakeState({
+      fallbackFromSpecialist: params.fallbackFromSpecialist,
+      suggestedTopic: params.suggestedTopic,
+      suggestedPriority: params.suggestedPriority,
+      initialDetails: params.initialDetails
+    });
+    setSpecialistConfirmOpen(false);
+    setCreatedTicketInfo(null);
+    setEditingField(null);
+    setIntakeState(nextIntake);
+    setTurns((prev) => [
+      ...prev,
+      {
+        role: 'assistant',
+        content: `${params.introMessage}\n\n${getIntakeQuestion('topic')}`,
+        timestamp: new Date().toISOString()
+      }
+    ]);
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const message = input.trim();
+  useEffect(() => {
+    if (searchParams.get('intake') === 'ticket' && !intakeState && turns.length === 1) {
+      startGuidedTicketIntake({
+        fallbackFromSpecialist: false,
+        introMessage:
+          'Mình sẽ hướng dẫn bạn từng bước để thu thập thông tin và tạo Phiếu hỗ trợ gửi tới chuyên viên nhà trường.'
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const submitAnswerOrMessage = async (rawText: string) => {
+    const message = rawText.trim();
     if (!message || sending) return;
 
     const userTurn: AIChatTurn = {
@@ -85,6 +114,29 @@ function SupportChatInner() {
       content: message,
       timestamp: new Date().toISOString()
     };
+
+    // If inside sequential AI Q&A ticket intake mode: process step & record locally
+    if (intakeState?.active) {
+      setError(null);
+      setInput('');
+      setTurns((prev) => [...prev, userTurn]);
+      const result = advanceIntakeAnswer(intakeState, message);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setIntakeState(result.nextState);
+      setTurns((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: result.assistantReply,
+          timestamp: new Date().toISOString()
+        }
+      ]);
+      return;
+    }
+
     const priorHistory = turns;
     setTurns((prev) => [...prev, userTurn]);
     setInput('');
@@ -92,7 +144,11 @@ function SupportChatInner() {
     setError(null);
 
     try {
-      const response = await mindCareApi.sendAIChat(message, priorHistory);
+      const [response, avail] = await Promise.all([
+        mindCareApi.sendAIChat(message, priorHistory),
+        mindCareApi.getAvailability().catch(() => ({ onlineCount: 0 }))
+      ]);
+
       setLastResponse(response);
       setTurns((prev) => [
         ...prev,
@@ -103,10 +159,39 @@ function SupportChatInner() {
         }
       ]);
 
-      if (response.riskLevel === 'critical') {
-        setCoordPriority('urgent');
-      } else if (response.shouldEscalate || studentRequestedHandoff(message)) {
-        if (!coordNote) setCoordNote(message.slice(0, 600));
+      const decision = assessTriageAfterAiTurn({
+        aiResponse: response,
+        userMessage: message,
+        onlineSpecialistsCount: avail.onlineCount || 0
+      });
+
+      if (decision.route === 'specialist_confirm') {
+        setSpecialistTopic(decision.suggestedTopic);
+        setSpecialistPriority(decision.suggestedPriority);
+        if (!specialistNote) {
+          setSpecialistNote(message.slice(0, 600));
+        }
+        setSpecialistTermsAccepted(false);
+        setSpecialistConfirmOpen(true);
+        setTurns((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: decision.reasonMessage,
+            timestamp: new Date().toISOString()
+          }
+        ]);
+      } else if (
+        decision.route === 'ticket_intake_fallback' ||
+        decision.route === 'ticket_intake'
+      ) {
+        startGuidedTicketIntake({
+          fallbackFromSpecialist: decision.route === 'ticket_intake_fallback',
+          suggestedTopic: decision.suggestedTopic,
+          suggestedPriority: decision.suggestedPriority,
+          introMessage: decision.reasonMessage,
+          initialDetails: message.length >= 12 ? message.slice(0, 600) : ''
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể kết nối AI lúc này.');
@@ -115,17 +200,27 @@ function SupportChatInner() {
     }
   };
 
-  const handleConfirmConnectSpecialist = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitAnswerOrMessage(input);
+  };
+
+  const handleConfirmConnectSpecialist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!specialistTermsAccepted) {
+      setError('Bạn cần xác nhận đồng ý điều khoản hệ thống trước khi kết nối chuyên viên.');
+      return;
+    }
     setCoordinating(true);
     setError(null);
     try {
       const { session } = await mindCareApi.createSession({
-        topic: coordTopic,
-        priority: coordPriority,
+        topic: specialistTopic,
+        priority: specialistPriority,
+        identityMode: specialistIdentityMode,
         source:
           lastResponse?.riskLevel === 'critical' ? 'emergency_escalation' : 'ai_escalation',
-        initialNote: coordNote.trim() || undefined
+        initialNote: specialistNote.trim() || undefined
       });
       navigate(`/session/${session.id}`);
     } catch (err) {
@@ -134,50 +229,53 @@ function SupportChatInner() {
     }
   };
 
-  const handleConfirmCreateTicket = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = coordNote.trim();
-    if (trimmed.length < 5) {
-      setError('Vui lòng nhập mô tả ngắn tối thiểu 5 ký tự để chuyên viên nắm thông tin.');
+  const handleSubmitTicketPreview = async () => {
+    if (!intakeState) return;
+    if (intakeState.draft.details.trim().length < 5) {
+      setError('Mô tả vấn đề cần tối thiểu 5 ký tự. Hãy bấm vào phần Nội dung để sửa.');
+      setEditingField('details');
       return;
     }
     setCoordinating(true);
     setError(null);
     try {
       const res = await mindCareApi.createTicket({
-        topic: coordTopic,
-        priority: coordPriority,
-        message: trimmed
+        topic: intakeState.draft.topic,
+        priority: intakeState.draft.priority,
+        identityMode: intakeState.draft.identityMode,
+        message: buildFormattedTicketMessage(intakeState)
       });
       setCreatedTicketInfo({ id: res.ticket.id, code: res.ticket.ticketCode });
-      setCoordinatorMode('ticket_created');
+      setIntakeState(null);
+      setEditingField(null);
       setTurns((prev) => [
         ...prev,
         {
           role: 'assistant',
-          content: `Mình đã tạo giúp bạn phiếu hỗ trợ ${res.ticket.ticketCode} với chuyên viên. Bạn có thể theo dõi phản hồi bất cứ lúc nào tại Trung tâm hỗ trợ.`,
+          content: `Đã xác nhận gửi Phiếu hỗ trợ ${res.ticket.ticketCode} thành công! Chuyên viên và bộ phận điều phối đã nhận được thông báo. Bạn có thể mở Trung tâm hỗ trợ để theo dõi phản hồi nhé.`,
           timestamp: new Date().toISOString()
         }
       ]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tạo phiếu hỗ trợ.');
+      setError(err instanceof Error ? err.message : 'Không thể gửi phiếu hỗ trợ.');
     } finally {
       setCoordinating(false);
     }
   };
 
-  const showEscalationBanner =
-    coordinatorMode === 'none' &&
-    ((lastResponse && lastResponse.riskLevel !== 'critical' && lastResponse.shouldEscalate) ||
-      turns.some((t) => t.role === 'user' && studentRequestedHandoff(t.content)));
+  const publicStudentLabel = formatStudentPublicLabel(
+    authSession?.displayName || 'Học sinh',
+    authSession?.studentClassName
+  );
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      {/* Header — No direct "Gặp chuyên viên" bypass button */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             to="/support"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Trung tâm hỗ trợ</span>
@@ -186,8 +284,8 @@ function SupportChatInner() {
             <h1 className="font-display text-xl font-extrabold text-[#1e293b] sm:text-2xl">
               Trò chuyện hỗ trợ
             </h1>
-            <p className="text-xs text-slate-500">
-              Kết nối AI trước · Sẵn sàng điều phối chuyên viên 1-1 hoặc tạo phiếu bất cứ lúc nào
+            <p className="text-xs text-slate-600">
+              AI lắng nghe &amp; đánh giá mức độ để điều phối chuyên viên hoặc lập phiếu hỗ trợ từng bước
             </p>
           </div>
         </div>
@@ -196,23 +294,23 @@ function SupportChatInner() {
           <button
             type="button"
             onClick={() => setShowBreathing((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <Wind className="h-3.5 w-3.5 text-teal-700" />
             <span>{showBreathing ? 'Ẩn thở 4-4-6' : 'Thở 4-4-6'}</span>
           </button>
           <button
             type="button"
-            onClick={() => openCoordinator('specialist')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#0062ff]/30 bg-blue-50 px-3 py-2 text-xs font-bold text-[#0062ff] hover:bg-blue-100"
-          >
-            <Users className="h-3.5 w-3.5" />
-            <span>Gặp chuyên viên 1-1</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openCoordinator('ticket')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+            onClick={() =>
+              startGuidedTicketIntake({
+                fallbackFromSpecialist: false,
+                suggestedTopic: lastResponse?.suggestedTopic,
+                suggestedPriority: lastResponse?.suggestedPriority,
+                introMessage:
+                  'Bạn đã chọn lập Phiếu hỗ trợ. Mình sẽ hỏi lần lượt từng câu để tổng hợp phiếu giúp bạn nhé.'
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50/95 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
           >
             <FileText className="h-3.5 w-3.5" />
             <span>Tạo phiếu hỗ trợ</span>
@@ -221,7 +319,7 @@ function SupportChatInner() {
       </div>
 
       {showBreathing && (
-        <div className="mt-4 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 text-sm text-teal-950">
+        <div className="mt-4 rounded-2xl border border-teal-200 bg-teal-50/90 p-4 text-sm text-teal-950 backdrop-blur-xs">
           <p className="font-display text-sm font-bold">Bài tập thở làm dịu nhanh (4 - 4 - 6)</p>
           <p className="mt-1 text-xs leading-relaxed text-teal-900">
             Hít vào qua mũi 4 giây · Giữ hơi 4 giây · Thở ra chậm qua miệng 6 giây. Lặp lại 4 nhịp.
@@ -236,76 +334,108 @@ function SupportChatInner() {
             operatingHoursNotice={lastResponse.operatingHoursNotice}
             showEscalationActions
             busy={coordinating}
-            onChooseWaitSpecialist={() => void handleConfirmConnectSpecialist()}
-            onChooseCreateTicket={() => openCoordinator('ticket')}
+            onChooseWaitSpecialist={async () => {
+              const avail = await mindCareApi.getAvailability().catch(() => ({ onlineCount: 0 }));
+              if (avail.onlineCount > 0) {
+                setSpecialistPriority('urgent');
+                setSpecialistTopic(SUPPORT_TOPICS[5]);
+                setSpecialistConfirmOpen(true);
+              } else {
+                startGuidedTicketIntake({
+                  fallbackFromSpecialist: true,
+                  suggestedTopic: SUPPORT_TOPICS[5],
+                  suggestedPriority: 'urgent',
+                  introMessage:
+                    'Hiện chưa có chuyên viên trực tuyến 1-1 ngay lúc này. Mình sẽ giúp bạn lập nhanh Phiếu hỗ trợ khẩn cấp từng bước.'
+                });
+              }
+            }}
+            onChooseCreateTicket={() =>
+              startGuidedTicketIntake({
+                fallbackFromSpecialist: false,
+                suggestedTopic: SUPPORT_TOPICS[5],
+                suggestedPriority: 'urgent',
+                introMessage: 'Mình sẽ hỗ trợ bạn tạo ngay Phiếu hỗ trợ ưu tiên khẩn cấp.'
+              })
+            }
             onChooseEndChat={() => navigate('/support')}
           />
         </div>
       )}
 
-      {showEscalationBanner && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/80 p-4">
-          <div>
-            <p className="font-display text-sm font-bold text-slate-900">
-              AI gợi ý điều phối chuyên viên hỗ trợ trực tiếp cho bạn
-            </p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Chọn kết nối phòng chat 1-1 ngay hoặc gửi phiếu hỗ trợ để chuyên viên phản hồi riêng.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
+      {/* Specialist Confirmation Card (Only when AI coordinated and specialist online > 0) */}
+      {specialistConfirmOpen && (
+        <form onSubmit={handleConfirmConnectSpecialist} className="yts-form-card mt-4 p-5">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#0062ff]" />
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Xác nhận kết nối chuyên viên tư vấn 1-1
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  AI đã điều phối phiên hỗ trợ trực tuyến. Vui lòng chọn chế độ danh tính và đồng ý điều khoản để vào phòng trò chuyện.
+                </p>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() => openCoordinator('specialist')}
-              className="yts-btn-primary px-4 py-2 text-xs"
-            >
-              Chat 1-1 với chuyên viên
-            </button>
-            <button
-              type="button"
-              onClick={() => openCoordinator('ticket')}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
-            >
-              Tạo phiếu hỗ trợ
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Guided AI Coordinator Form (Specialist 1-1 OR Guided Ticket Intake) */}
-      {(coordinatorMode === 'specialist' || coordinatorMode === 'ticket') && (
-        <form
-          onSubmit={
-            coordinatorMode === 'specialist'
-              ? handleConfirmConnectSpecialist
-              : handleConfirmCreateTicket
-          }
-          className="yts-form-card mt-4 p-5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-base font-bold text-slate-900">
-              {coordinatorMode === 'specialist'
-                ? 'Điều phối kết nối chuyên viên 1-1'
-                : 'Thu thập thông tin tạo phiếu hỗ trợ'}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setCoordinatorMode('none')}
+              onClick={() => setSpecialistConfirmOpen(false)}
               className="text-xs font-semibold text-slate-500 hover:text-slate-800"
             >
-              Thu gọn
+              Đóng
             </button>
           </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="coord-topic" className="block text-xs font-bold text-slate-700 uppercase">
-                Chủ đề
+              <span className="block text-xs font-bold text-slate-700 uppercase">
+                1. Chọn danh tính tham gia phòng chat
+              </span>
+              <div className="mt-2 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSpecialistIdentityMode('anonymous')}
+                  className={`rounded-xl border p-3 text-left transition ${
+                    specialistIdentityMode === 'anonymous'
+                      ? 'border-[#0062ff] bg-blue-50 text-[#0062ff]'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  <strong className="block text-xs font-bold">Ẩn danh</strong>
+                  <span className="mt-0.5 block text-[11px] text-slate-600">
+                    Che họ tên &amp; lớp
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSpecialistIdentityMode('public')}
+                  className={`rounded-xl border p-3 text-left transition ${
+                    specialistIdentityMode === 'public'
+                      ? 'border-[#0062ff] bg-blue-50 text-[#0062ff]'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  <strong className="block text-xs font-bold">Công khai</strong>
+                  <span className="mt-0.5 block text-[11px] text-slate-600">
+                    {publicStudentLabel}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="spec-coord-topic"
+                className="block text-xs font-bold text-slate-700 uppercase"
+              >
+                Chủ đề trao đổi
               </label>
               <select
-                id="coord-topic"
-                value={coordTopic}
-                onChange={(e) => setCoordTopic(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                id="spec-coord-topic"
+                value={specialistTopic}
+                onChange={(e) => setSpecialistTopic(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
               >
                 {SUPPORT_TOPICS.map((t) => (
                   <option key={t} value={t}>
@@ -314,66 +444,274 @@ function SupportChatInner() {
                 ))}
               </select>
             </div>
-            <div>
-              <label htmlFor="coord-priority" className="block text-xs font-bold text-slate-700 uppercase">
-                Mức độ ưu tiên
-              </label>
-              <select
-                id="coord-priority"
-                value={coordPriority}
-                onChange={(e) => setCoordPriority(e.target.value as TicketPriority)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="normal">Thông thường</option>
-                <option value="priority">Ưu tiên</option>
-                <option value="urgent">Khẩn cấp</option>
-              </select>
-            </div>
           </div>
+
           <div className="mt-3">
-            <label htmlFor="coord-note" className="block text-xs font-bold text-slate-700 uppercase">
-              {coordinatorMode === 'specialist'
-                ? 'Lời nhắn mở đầu gửi chuyên viên (không bắt buộc)'
-                : 'Mô tả vấn đề cần hỗ trợ (bắt buộc)'}
+            <label
+              htmlFor="spec-coord-note"
+              className="block text-xs font-bold text-slate-700 uppercase"
+            >
+              Tóm tắt ngắn gửi trước chuyên viên (tùy chọn)
             </label>
             <textarea
-              id="coord-note"
-              rows={3}
-              value={coordNote}
-              onChange={(e) => setCoordNote(e.target.value)}
-              maxLength={2000}
-              placeholder="Tóm tắt tình huống hoặc điều bạn muốn chuyên viên nắm trước..."
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              id="spec-coord-note"
+              rows={2}
+              value={specialistNote}
+              onChange={(e) => setSpecialistNote(e.target.value)}
+              maxLength={1200}
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
             />
           </div>
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
+
+          <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={specialistTermsAccepted}
+              onChange={(e) => setSpecialistTermsAccepted(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0062ff]"
+            />
+            <span>
+              <strong>2. Đồng ý điều khoản hệ thống:</strong> Tôi hiểu nội dung trao đổi 1-1 được mã hóa tạm thời, tự động xóa sạch khi đóng phiên, và ngoại lệ an toàn tính mạng khi có nguy cơ khẩn cấp.
+            </span>
+          </label>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setCoordinatorMode('none')}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700"
+              onClick={() =>
+                startGuidedTicketIntake({
+                  fallbackFromSpecialist: false,
+                  suggestedTopic: specialistTopic,
+                  suggestedPriority: specialistPriority,
+                  introMessage:
+                    'Bạn muốn chuyển sang lập Phiếu hỗ trợ thay vì phòng chat 1-1. Mình sẽ hỏi từng bước nhé.'
+                })
+              }
+              className="text-xs font-semibold text-slate-600 underline hover:text-slate-900"
             >
-              Tiếp tục chat AI
+              Chuyển sang lập phiếu từng bước
             </button>
             <button
               type="submit"
-              disabled={coordinating}
-              className="yts-btn-primary px-5 py-2 text-xs disabled:opacity-50"
+              disabled={coordinating || !specialistTermsAccepted}
+              className="yts-btn-primary px-5 py-2.5 text-xs disabled:opacity-50"
             >
-              {coordinating
-                ? 'Đang điều phối...'
-                : coordinatorMode === 'specialist'
-                  ? 'Mở phòng tư vấn 1-1'
-                  : 'Xác nhận gửi phiếu'}
+              {coordinating ? 'Đang kết nối chuyên viên...' : 'Xác nhận kết nối chuyên viên'}
             </button>
           </div>
         </form>
       )}
 
-      {coordinatorMode === 'ticket_created' && createdTicketInfo && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+      {/* Editable AI-Compiled Ticket Preview Card (Step: review) */}
+      {intakeState?.active && intakeState.step === 'review' && (
+        <div className="yts-form-card mt-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <p className="text-[11px] font-bold tracking-wider text-emerald-700 uppercase">
+                Dự thảo phiếu hỗ trợ (Bấm vào từng mục để chỉnh sửa)
+              </p>
+              <h2 className="mt-0.5 font-display text-base font-bold text-slate-900">
+                Kiểm tra &amp; xác nhận gửi phiếu
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIntakeState(null);
+                setEditingField(null);
+              }}
+              className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+            >
+              Hủy nháp
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {/* Topic */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
+                <span>Chủ đề</span>
+                <button
+                  type="button"
+                  onClick={() => setEditingField(editingField === 'topic' ? null : 'topic')}
+                  className="inline-flex items-center gap-1 text-[#0062ff] hover:underline"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>Sửa</span>
+                </button>
+              </div>
+              {editingField === 'topic' ? (
+                <select
+                  value={intakeState.draft.topic}
+                  onChange={(e) => {
+                    setIntakeState(updateIntakeDraftField(intakeState, 'topic', e.target.value));
+                    setEditingField(null);
+                  }}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  {SUPPORT_TOPICS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingField('topic')}
+                  className="mt-1 text-left text-sm font-semibold text-slate-900 hover:text-[#0062ff]"
+                >
+                  {intakeState.draft.topic}
+                </button>
+              )}
+            </div>
+
+            {/* Priority */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
+                <span>Mức độ ưu tiên</span>
+                <button
+                  type="button"
+                  onClick={() => setEditingField(editingField === 'priority' ? null : 'priority')}
+                  className="inline-flex items-center gap-1 text-[#0062ff] hover:underline"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>Sửa</span>
+                </button>
+              </div>
+              {editingField === 'priority' ? (
+                <select
+                  value={intakeState.draft.priority}
+                  onChange={(e) => {
+                    setIntakeState(
+                      updateIntakeDraftField(
+                        intakeState,
+                        'priority',
+                        e.target.value as TicketPriority
+                      )
+                    );
+                    setEditingField(null);
+                  }}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <option value="normal">Thông thường</option>
+                  <option value="priority">Ưu tiên</option>
+                  <option value="urgent">Khẩn cấp</option>
+                </select>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingField('priority')}
+                  className="mt-1 text-left text-sm font-semibold text-slate-900 hover:text-[#0062ff]"
+                >
+                  {intakeState.draft.priority === 'urgent'
+                    ? 'Khẩn cấp'
+                    : intakeState.draft.priority === 'priority'
+                      ? 'Ưu tiên'
+                      : 'Thông thường'}
+                </button>
+              )}
+            </div>
+
+            {/* IdentityMode */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
+                <span>Danh tính</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingField(editingField === 'identityMode' ? null : 'identityMode')
+                  }
+                  className="inline-flex items-center gap-1 text-[#0062ff] hover:underline"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>Sửa</span>
+                </button>
+              </div>
+              {editingField === 'identityMode' ? (
+                <select
+                  value={intakeState.draft.identityMode}
+                  onChange={(e) => {
+                    setIntakeState(
+                      updateIntakeDraftField(
+                        intakeState,
+                        'identityMode',
+                        e.target.value as IdentityMode
+                      )
+                    );
+                    setEditingField(null);
+                  }}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <option value="anonymous">Ẩn danh</option>
+                  <option value="public">Công khai ({publicStudentLabel})</option>
+                </select>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingField('identityMode')}
+                  className="mt-1 text-left text-sm font-semibold text-slate-900 hover:text-[#0062ff]"
+                >
+                  {intakeState.draft.identityMode === 'public'
+                    ? `Công khai (${publicStudentLabel})`
+                    : 'Ẩn danh'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Details */}
+          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase">
+              <span>Nội dung chia sẻ</span>
+              <button
+                type="button"
+                onClick={() => setEditingField(editingField === 'details' ? null : 'details')}
+                className="inline-flex items-center gap-1 text-[#0062ff] hover:underline"
+              >
+                <Pencil className="h-3 w-3" />
+                <span>{editingField === 'details' ? 'Xong' : 'Sửa nội dung'}</span>
+              </button>
+            </div>
+            {editingField === 'details' ? (
+              <textarea
+                rows={3}
+                value={intakeState.draft.details}
+                onChange={(e) =>
+                  setIntakeState(updateIntakeDraftField(intakeState, 'details', e.target.value))
+                }
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingField('details')}
+                className="mt-1 block w-full text-left text-sm whitespace-pre-line text-slate-800 hover:text-[#0062ff]"
+              >
+                {intakeState.draft.details}
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+            <button
+              type="button"
+              disabled={coordinating}
+              onClick={() => void handleSubmitTicketPreview()}
+              className="yts-btn-primary inline-flex items-center gap-2 px-6 py-2.5 text-sm disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>{coordinating ? 'Đang gửi phiếu...' : 'Xác nhận gửi phiếu'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {createdTicketInfo && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/95 p-4 text-sm text-emerald-950">
           <span className="inline-flex items-center gap-2 font-semibold">
             <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-            <span>Đã tạo phiếu {createdTicketInfo.code} và báo cho bộ phận điều phối.</span>
+            <span>Đã gửi phiếu {createdTicketInfo.code} lên hệ thống.</span>
           </span>
           <Link
             to={`/support?ticket=${encodeURIComponent(createdTicketInfo.id)}`}
@@ -384,7 +722,7 @@ function SupportChatInner() {
         </div>
       )}
 
-      {/* Main Chat Container */}
+      {/* Main Chat Thread */}
       <div className="yts-form-card mt-4 overflow-hidden">
         <div className="max-h-[470px] min-h-[320px] space-y-4 overflow-y-auto p-5">
           {turns.map((turn, idx) => (
@@ -396,7 +734,7 @@ function SupportChatInner() {
                 className={`max-w-[84%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   turn.role === 'user'
                     ? 'bg-[#0062ff] text-white'
-                    : 'border border-slate-200 bg-slate-50 text-slate-800'
+                    : 'border border-slate-200 bg-slate-50/90 text-slate-800'
                 }`}
               >
                 <p className="whitespace-pre-line">{turn.content}</p>
@@ -404,12 +742,13 @@ function SupportChatInner() {
             </div>
           ))}
 
-          {turns.length === 1 && (
+          {/* Initial quick conversation starters (purely emotional/problem starters, no specialist bypass) */}
+          {turns.length === 1 && !intakeState && (
             <div className="flex flex-wrap gap-2 pt-2">
               {[
                 'Mình đang rất căng thẳng vì kỳ thi sắp tới',
-                'Mình khó ngủ và lo âu kéo dài',
-                'Mình muốn nói chuyện trực tiếp với chuyên viên 1-1'
+                'Gần đây mình khó ngủ và lo âu kéo dài',
+                'Mình thấy áp lực trong chuyện bạn bè / gia đình'
               ].map((prompt) => (
                 <button
                   key={prompt}
@@ -423,10 +762,65 @@ function SupportChatInner() {
             </div>
           )}
 
+          {/* Quick-reply buttons for active step in sequential ticket intake */}
+          {intakeState?.active && intakeState.step !== 'review' && (
+            <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+              <p className="text-[11px] font-bold text-[#0062ff] uppercase">
+                Ghi nhận thông tin phiếu ({intakeState.answersRecorded.length}/4) · Chọn nhanh hoặc gõ câu trả lời bên dưới
+              </p>
+              {intakeState.step === 'topic' && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {SUPPORT_TOPICS.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => void submitAnswerOrMessage(t)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#0062ff] hover:text-[#0062ff]"
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {intakeState.step === 'priority' && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {['Thông thường', 'Ưu tiên', 'Khẩn cấp'].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => void submitAnswerOrMessage(opt)}
+                      className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#0062ff] hover:text-[#0062ff]"
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {intakeState.step === 'identityMode' && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void submitAnswerOrMessage('Ẩn danh')}
+                    className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#0062ff] hover:text-[#0062ff]"
+                  >
+                    Ẩn danh (Che tên &amp; lớp)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void submitAnswerOrMessage('Công khai')}
+                    className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#0062ff] hover:text-[#0062ff]"
+                  >
+                    Công khai ({publicStudentLabel})
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {sending && (
             <div className="flex justify-start">
               <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
-                Trợ lý MindCare đang phản hồi...
+                Trợ lý AI đang lắng nghe &amp; phản hồi...
               </div>
             </div>
           )}
@@ -456,13 +850,21 @@ function SupportChatInner() {
               <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" />
               <span>{error}</span>
             </span>
-            <button
-              type="button"
-              onClick={() => openCoordinator('specialist')}
-              className="font-bold text-[#0062ff] underline"
-            >
-              Chuyển sang kết nối chuyên viên
-            </button>
+            {!intakeState && (
+              <button
+                type="button"
+                onClick={() =>
+                  startGuidedTicketIntake({
+                    fallbackFromSpecialist: false,
+                    introMessage:
+                      'Không sao cả, mình sẽ giúp bạn ghi nhận thông tin từng bước để lập Phiếu hỗ trợ nhé.'
+                  })
+                }
+                className="font-bold text-[#0062ff] underline"
+              >
+                Lập phiếu hỗ trợ từng bước
+              </button>
+            )}
           </div>
         )}
 
@@ -471,7 +873,11 @@ function SupportChatInner() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Chia sẻ điều bạn đang nghĩ (tự động tách email/SĐT)..."
+            placeholder={
+              intakeState?.active
+                ? 'Nhập câu trả lời của bạn để AI ghi nhận vào phiếu...'
+                : 'Chia sẻ điều bạn đang nghĩ (tự động tách email/SĐT)...'
+            }
             maxLength={2000}
             className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0062ff] focus:outline-none"
           />

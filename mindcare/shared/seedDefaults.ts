@@ -1,17 +1,72 @@
-import type { AdminSettings, Article, ConsentVersion } from './types.js';
-import { DEFAULT_CONSENT_VERSION, MINDCARE_CATEGORIES } from './constants.js';
+import type { AITrainingEntry, AdminSettings, Article, ConsentVersion } from './types.js';
+import {
+  DEFAULT_CONSENT_VERSION,
+  MINDCARE_CATEGORIES,
+  PSYCHOLOGY_PORTAL_FULL_NAME,
+  PSYCHOLOGY_PORTAL_SHORT_NAME
+} from './constants.js';
 
 export const SEED_CATEGORIES = MINDCARE_CATEGORIES;
 
+export const SEED_AI_TRAINING_DATA: AITrainingEntry[] = [
+  {
+    id: 'train-exam-stress',
+    topic: 'Áp lực học tập & thi cử',
+    keywords: ['thi', 'điểm kém', 'áp lực học', 'kiểm tra', 'ôn thi', 'trượt', 'kỳ vọng'],
+    guidance:
+      'Ghi nhận sự nỗ lực của học sinh, hướng dẫn chia nhỏ mục tiêu ôn tập 25 phút, kỹ thuật thở 4-4-6. Nếu học sinh quá tải kéo dài hoặc mất ngủ nhiều ngày, đề xuất chuyển sang lập Phiếu hỗ trợ để chuyên viên đồng hành lập kế hoạch cân bằng.',
+    recommendedRoute: 'self_care'
+  },
+  {
+    id: 'train-sleep-anxiety',
+    topic: 'Cảm xúc lo âu / căng thẳng kéo dài',
+    keywords: ['mất ngủ', 'lo âu', 'khó thở', 'hoảng loạn', 'tim đập nhanh', 'kiệt sức', 'stress'],
+    guidance:
+      'Lắng nghe nhẹ nhàng, gợi ý bài tập neo cảm xúc 5-4-3-2-1. Vì lo âu và rối loạn giấc ngủ kéo dài ảnh hưởng trực tiếp tới sức khỏe, đánh giá mức độ ưu tiên và điều phối kết nối chuyên viên 1-1 (nếu trực tuyến) hoặc tạo Phiếu hỗ trợ.',
+    recommendedRoute: 'specialist'
+  },
+  {
+    id: 'train-peer-bullying',
+    topic: 'Mối quan hệ bạn bè / lớp học',
+    keywords: ['bắt nạt', 'cô lập', 'tẩy chay', 'nói xấu', 'bạn bè', 'xung đột lớp', 'đánh nhau'],
+    guidance:
+      'Tuyệt đối không phán xét hay đổ lỗi cho học sinh. Khẳng định quyền được an toàn tại trường học và chủ động điều phối kết nối chuyên viên tư vấn 1-1 ngay (hoặc lập Phiếu ưu tiên cao nếu ngoài giờ).',
+    recommendedRoute: 'specialist'
+  },
+  {
+    id: 'train-family-conflict',
+    topic: 'Gia đình & giao tiếp với người thân',
+    keywords: ['ba mẹ', 'bố mẹ', 'gia đình', 'mắng', 'cãi nhau', 'so sánh', 'không hiểu'],
+    guidance:
+      'Thể hiện sự thấu hiểu trước khác biệt thế hệ, gợi ý cách diễn đạt "Con cảm thấy...". Đề nghị hỗ trợ lập Phiếu hoặc kết nối chuyên viên làm cầu nối lắng nghe khi học sinh cảm thấy bế tắc.',
+    recommendedRoute: 'ticket'
+  },
+  {
+    id: 'train-prolonged-sadness',
+    topic: 'Định hướng bản thân & thích nghi',
+    keywords: ['buồn', 'trống rỗng', 'chán nản', 'vô dụng', 'mất động lực', 'thu mình', 'cô đơn'],
+    guidance:
+      'Nếu trạng thái buồn bã/mất hứng thú kéo dài trên 2 tuần hoặc học sinh thấy trống rỗng nặng nề, ưu tiên điều phối kết nối chuyên viên 1-1 để được lắng nghe chuyên sâu.',
+    recommendedRoute: 'specialist'
+  },
+  {
+    id: 'train-safety-crisis',
+    topic: 'An toàn & hỗ trợ khẩn cấp',
+    keywords: ['tự tử', 'tự hại', 'rạch tay', 'biến mất', 'kết thúc tất cả', 'không muốn sống'],
+    guidance:
+      'KÍCH HOẠT QUY TRÌNH KHẨN CẤP NGAY: Khuyên học sinh không ở một mình, hiển thị đường dây 111 / 115 / Phòng Y tế B3, và ưu tiên kết nối chuyên viên khẩn cấp hoặc gửi phiếu khẩn.',
+    recommendedRoute: 'specialist'
+  }
+];
+
 export const SEED_CONSENT_VERSION: ConsentVersion = {
   version: DEFAULT_CONSENT_VERSION,
-  title: 'Điều khoản sử dụng & Chính sách bảo vệ dữ liệu tâm lý YTS MindCare',
-  summary:
-    'MindCare là không gian hỗ trợ tâm lý học đường trực tuyến dành cho học sinh Trường THPT Võ Thị Sáu. Trước khi sử dụng tính năng trò chuyện AI, kết nối chuyên viên hoặc gửi phiếu hỗ trợ, bạn cần tự nguyện đồng ý với từng mục đích xử lý dữ liệu dưới đây.',
+  title: `Điều khoản sử dụng & Chính sách bảo vệ dữ liệu tâm lý (${PSYCHOLOGY_PORTAL_FULL_NAME})`,
+  summary: `${PSYCHOLOGY_PORTAL_FULL_NAME} là không gian hỗ trợ tâm lý học đường trực tuyến dành riêng cho học sinh nhà trường. Trước khi sử dụng trợ lý AI, kết nối chuyên viên hoặc gửi phiếu hỗ trợ, bạn cần tự nguyện đồng ý với từng mục đích xử lý dữ liệu dưới đây.`,
   aiDataFlowNotice:
-    'Khi bạn sử dụng Trò chuyện AI, nội dung trao đổi trong phiên (sau khi hệ thống loại bỏ họ tên, lớp, email và mã học sinh) được gửi qua kết nối mã hóa HTTPS tới dịch vụ AI để tạo phản hồi tức thời. Nhà trường không sử dụng nội dung này để huấn luyện mô hình AI riêng.',
+    'Khi bạn sử dụng Trò chuyện AI, nội dung trao đổi trong phiên (sau khi hệ thống loại bỏ họ tên, lớp, email và mã học sinh) được gửi qua kết nối mã hóa HTTPS tới dịch vụ AI để lắng nghe và điều phối phù hợp. Nhà trường không dùng dữ liệu cá nhân để huấn luyện mô hình bên ngoài.',
   retentionNotice:
-    'Tin nhắn và tệp đính kèm trong phiên tư vấn hoặc phiếu hỗ trợ được mã hóa theo khóa riêng của từng phiên (AES-256-GCM) và chỉ lưu tạm trong thời gian hỗ trợ. Khi phiên hoặc phiếu kết thúc, hệ thống sẽ khóa phiên, xóa toàn bộ tin nhắn, xóa tệp đính kèm và hủy khóa giải mã của phiên đó; chỉ giữ lại metadata tối thiểu (mã phiên, mốc thời gian, trạng thái cuối, mã chuyên viên xử lý và trạng thái xóa).',
+    'Tin nhắn và tệp đính kèm trong phiên tư vấn hoặc phiếu hỗ trợ được mã hóa theo khóa riêng của từng phiên (AES-256-GCM) và chỉ lưu tạm trong thời gian hỗ trợ. Khi phiên hoặc phiếu kết thúc, hệ thống sẽ khóa phiên, xóa toàn bộ tin nhắn, xóa tệp đính kèm và hủy khóa giải mã của phiên đó; chỉ giữ lại metadata tối thiểu.',
   backupLimitationNotice:
     'Lưu ý trung thực: việc xóa và hủy khóa trên được thực hiện ngay tại tầng cơ sở dữ liệu ứng dụng. Tuy nhiên, các bản sao lưu hạ tầng tự động của nhà cung cấp dịch vụ đám mây (Cloud Firestore) có thể tồn tại theo chu kỳ lưu giữ của nhà cung cấp (tối đa 7–30 ngày tùy cấu hình sao lưu) trước khi bị ghi đè hoàn toàn; dù vậy dữ liệu đã bị hủy khóa phiên sẽ không thể đọc lại qua ứng dụng.',
   emergencyExceptionNotice:
@@ -26,7 +81,8 @@ export const SEED_ADMIN_SETTINGS: AdminSettings = {
   maxReminderEmailsPerDay: 12,
   aiEnabled: true,
   aiSystemGuidance:
-    'Luôn lắng nghe bình tĩnh, tôn trọng, dùng ngôn ngữ gần gũi với học sinh THPT. Không chẩn đoán rối loạn tâm thần, không kê đơn thuốc, không phán xét, không tự giữ học sinh khi học sinh muốn gặp chuyên viên hoặc có dấu hiệu cần con người hỗ trợ.',
+    'Luôn lắng nghe bình tĩnh, tôn trọng, dùng ngôn ngữ gần gũi với học sinh THPT Võ Thị Sáu. Không chẩn đoán rối loạn tâm thần, không kê đơn thuốc, không phán xét; chủ động đánh giá mức độ để điều phối kết nối chuyên viên 1-1 hoặc hướng dẫn tạo phiếu từng bước.',
+  aiTrainingDataset: SEED_AI_TRAINING_DATA,
   attachmentsEnabled: true,
   maxAttachmentSizeMb: 10,
   sessionInactivityHours: 24,
@@ -93,7 +149,7 @@ Lưu ý: Bài viết mang tính chia sẻ kỹ năng chăm sóc tinh thần họ
       'UNICEF Việt Nam – Tài liệu Sức khỏe tâm thần vị thành niên'
     ],
     disclaimer: 'Thông tin giáo dục tâm lý học đường, không phải chẩn đoán y khoa.',
-    authorDisplay: 'Ban Biên tập YTS MindCare',
+    authorDisplay: `Ban Biên tập ${PSYCHOLOGY_PORTAL_SHORT_NAME}`,
     createdAt: '2026-11-10T08:00:00.000Z',
     updatedAt: '2026-11-10T08:00:00.000Z'
   },
@@ -125,7 +181,7 @@ Hít vào chậm qua mũi khoảng 4 giây, giữ nhẹ 2–4 giây tùy sức, 
       'HCDC – Chăm sóc sức khỏe tâm thần học sinh'
     ],
     disclaimer: 'Kỹ thuật thư giãn tự chăm sóc, không thay thế hỗ trợ chuyên môn khi có dấu hiệu kéo dài.',
-    authorDisplay: 'Ban Biên tập YTS MindCare',
+    authorDisplay: `Ban Biên tập ${PSYCHOLOGY_PORTAL_SHORT_NAME}`,
     createdAt: '2026-11-12T08:00:00.000Z',
     updatedAt: '2026-11-12T08:00:00.000Z'
   },
@@ -154,7 +210,7 @@ Chọn thời điểm cả hai không đang vội hay nóng giận. Nếu lần 
       'Bộ GD&ĐT – Tài liệu Công tác tư vấn tâm lý cho học sinh phổ thông'
     ],
     disclaimer: 'Nội dung tham khảo kỹ năng giao tiếp gia đình.',
-    authorDisplay: 'Ban Biên tập YTS MindCare',
+    authorDisplay: `Ban Biên tập ${PSYCHOLOGY_PORTAL_SHORT_NAME}`,
     createdAt: '2026-11-14T08:00:00.000Z',
     updatedAt: '2026-11-14T08:00:00.000Z'
   },
@@ -173,7 +229,7 @@ Chọn thời điểm cả hai không đang vội hay nóng giận. Nếu lần 
 - Thường xuyên thấy trống rỗng, tự ti nặng nề hoặc thu mình khỏi bạn bè, gia đình.
 - Có suy nghĩ muốn làm đau bản thân hoặc cảm thấy không an toàn.
 
-Bạn không cần phải tự gánh một mình. Bạn có thể bắt đầu bằng việc nói chuyện với ba mẹ, thầy cô tin cậy, nhân viên y tế trường, hoặc gửi yêu cầu kết nối chuyên viên ngay trên YTS MindCare.`,
+Bạn không cần phải tự gánh một mình. Bạn có thể bắt đầu bằng việc nói chuyện với ba mẹ, thầy cô tin cậy, nhân viên y tế trường, hoặc gửi yêu cầu hỗ trợ ngay trên ${PSYCHOLOGY_PORTAL_FULL_NAME}.`,
     readingTimeMinutes: 3,
     featured: true,
     status: 'published',
@@ -183,7 +239,7 @@ Bạn không cần phải tự gánh một mình. Bạn có thể bắt đầu b
       'Tổng đài Quốc gia Bảo vệ Trẻ em 111'
     ],
     disclaimer: 'Bài viết giúp nhận biết nhu cầu hỗ trợ, không dùng để tự chẩn đoán.',
-    authorDisplay: 'Ban Biên tập YTS MindCare',
+    authorDisplay: `Ban Biên tập ${PSYCHOLOGY_PORTAL_SHORT_NAME}`,
     createdAt: '2026-11-16T08:00:00.000Z',
     updatedAt: '2026-11-16T08:00:00.000Z'
   }

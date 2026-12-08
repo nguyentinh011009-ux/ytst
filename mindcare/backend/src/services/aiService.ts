@@ -1,5 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai';
-import type { AIChatResponse, AIChatTurn } from '../../../shared/types.js';
+import type { AIChatResponse, AIChatTurn, TicketPriority } from '../../../shared/types.js';
+import { PSYCHOLOGY_PORTAL_FULL_NAME, SUPPORT_TOPICS } from '../../../shared/constants.js';
+import { SEED_AI_TRAINING_DATA } from '../../../shared/seedDefaults.js';
 import type { MindCareDataStore } from '../storage/dataStore.js';
 import { getEnv } from '../config/env.js';
 import { evaluateMultiSignalSafety, stripDirectStudentPII } from './safetyClassifier.js';
@@ -34,8 +36,6 @@ export async function generateInitialSupportReply(params: {
   const safety = evaluateMultiSignalSafety(params.message, params.history);
   const articles = await params.store.listArticles(false);
 
-  // Critical emergency protocol takes precedence so student always receives
-  // immediate safety guidance and human escalation choices even if AI is down.
   if (safety.riskLevel === 'critical') {
     const emergencyArticles = articles
       .filter((a) => a.categoryId === 'cat-help' || a.categoryId === 'cat-mental-health')
@@ -55,6 +55,8 @@ export async function generateInitialSupportReply(params: {
         intent: 'emergency_safety',
         riskLevel: 'critical',
         shouldEscalate: true,
+        suggestedTopic: 'Vấn đề cần chuyên viên hỗ trợ chuyên sâu',
+        suggestedPriority: 'urgent',
         reasonCode: safety.reasonCode,
         suggestedArticles: emergencyArticles,
         escalationOptions: ['wait_specialist', 'create_ticket', 'end_chat'],
@@ -69,7 +71,7 @@ export async function generateInitialSupportReply(params: {
       ok: false,
       statusCode: 503,
       errorCode: 'AI_DISABLED_BY_ADMIN',
-      message: 'Tính năng Trò chuyện AI tạm thời đang tắt bởi quản trị viên. Bạn có thể kết nối chuyên viên hoặc tạo phiếu hỗ trợ.'
+      message: 'Tính năng Trò chuyện AI tạm thời đang tắt bởi quản trị viên. Bạn có thể lập Phiếu hỗ trợ để chuyên viên tiếp nhận.'
     };
   }
 
@@ -80,11 +82,10 @@ export async function generateInitialSupportReply(params: {
       statusCode: 503,
       errorCode: 'GEMINI_API_KEY_MISSING',
       message:
-        'Dịch vụ AI chưa được cấu hình khóa API trên máy chủ (GEMINI_API_KEY). Bạn vẫn có thể kết nối chuyên viên tư vấn hoặc gửi phiếu hỗ trợ ngay.'
+        'Dịch vụ AI chưa được cấu hình khóa API trên máy chủ (GEMINI_API_KEY). Bạn vẫn có thể gửi phiếu hỗ trợ ngay.'
     };
   }
 
-  // Strip direct student PII before sending context to external AI provider
   const sanitizedHistory = params.history.slice(-8).map((turn) => ({
     role: turn.role,
     content: stripDirectStudentPII(turn.content)
@@ -96,17 +97,35 @@ export async function generateInitialSupportReply(params: {
     .map((a) => `- id: "${a.id}" | title: "${a.title}" | category: "${a.categoryName}"`)
     .join('\n');
 
-  const systemInstruction = `Bạn là trợ lý hỗ trợ tâm lý học đường ban đầu của YTS MindCare (Trường THPT Võ Thị Sáu).
-Vai trò của bạn: hỗ trợ ban đầu, lắng nghe bình tĩnh, tôn trọng, giúp học sinh gọi tên cảm xúc, gợi ý các cách tự chăm sóc an toàn (hít thở, thư giãn, chia nhỏ việc), và giới thiệu bài viết phù hợp nếu cần.
+  const trainingEntries =
+    settings.aiTrainingDataset && settings.aiTrainingDataset.length > 0
+      ? settings.aiTrainingDataset
+      : SEED_AI_TRAINING_DATA;
+
+  const trainingCatalogText = trainingEntries
+    .map(
+      (entry) =>
+        `- Chủ đề: "${entry.topic}" | Từ khóa: ${entry.keywords.join(', ')} | Tuyến gợi ý: ${entry.recommendedRoute} | Hướng xử lý: ${entry.guidance}`
+    )
+    .join('\n');
+
+  const systemInstruction = `Bạn là trợ lý lắng nghe và điều phối tâm lý học đường ban đầu của ${PSYCHOLOGY_PORTAL_FULL_NAME}.
+Vai trò của bạn: lắng nghe bình tĩnh, tôn trọng, giúp học sinh gọi tên cảm xúc, hướng dẫn tự chăm sóc an toàn, VÀ đánh giá mức độ/nhu cầu để điều phối phù hợp (sang kết nối chuyên viên 1-1 hoặc sang tạo phiếu hỗ trợ từng bước).
 Nguyên tắc bắt buộc:
 1. Không tự chẩn đoán bệnh tâm thần, không kê đơn thuốc, không khuyến khích tự điều trị, không phán xét.
 2. Không khẳng định AI có thể giải quyết mọi vấn đề.
-3. Không giữ học sinh ở lại cuộc trò chuyện nếu học sinh muốn gặp chuyên viên, nếu giải pháp không phù hợp, hoặc nếu tình huống vượt khả năng hỗ trợ ban đầu.
-4. Trả lời bằng tiếng Việt tự nhiên, ấm áp, ngắn gọn (khoảng 3-6 câu), xưng hô "mình" và "bạn".
-5. Không nhắc tới tên thật, lớp hay mã học sinh.
+3. Nếu học sinh có dấu hiệu căng thẳng kéo dài, bạo lực/cô lập học đường, khủng hoảng gia đình, hoặc bày tỏ mong muốn gặp người thật/chuyên viên, đặt intent = "escalate_specialist" và shouldEscalate = true.
+4. Nếu học sinh phù hợp gửi phiếu theo dõi hoặc muốn tạo phiếu hỗ trợ, đặt intent = "create_ticket" và intakeSuggested = true.
+5. Trả lời bằng tiếng Việt tự nhiên, ấm áp, ngắn gọn (khoảng 3-5 câu), xưng hô "mình" và "bạn". Không nhắc tới tên thật, lớp hay mã học sinh.
 6. Chỉ dẫn bổ sung từ quản trị viên nhà trường: ${settings.aiSystemGuidance}
 
-Danh sách bài viết MindCare hiện có để gợi ý nếu phù hợp:
+Dữ liệu huấn luyện điều phối tình huống học đường:
+${trainingCatalogText}
+
+Danh sách chủ đề phiếu chuẩn:
+${SUPPORT_TOPICS.join(' | ')}
+
+Danh sách bài viết thư viện hiện có để gợi ý nếu phù hợp:
 ${articleCatalogText}`;
 
   const promptPayload = [
@@ -133,7 +152,7 @@ ${articleCatalogText}`;
             intent: {
               type: Type.STRING,
               description:
-                'Một trong: support, clarify, self_care, escalate_specialist, emergency_safety'
+                'Một trong: support, clarify, self_care, escalate_specialist, create_ticket, emergency_safety'
             },
             riskLevel: {
               type: Type.STRING,
@@ -141,7 +160,19 @@ ${articleCatalogText}`;
             },
             shouldEscalate: {
               type: Type.BOOLEAN,
-              description: 'true nếu nên chuyển tiếp sang chuyên viên tư vấn'
+              description: 'true nếu cần điều phối sang chuyên viên tư vấn'
+            },
+            intakeSuggested: {
+              type: Type.BOOLEAN,
+              description: 'true nếu nên chuyển sang tạo phiếu hỗ trợ từng bước'
+            },
+            suggestedTopic: {
+              type: Type.STRING,
+              description: 'Chủ đề phù hợp nhất trong danh sách chủ đề chuẩn'
+            },
+            suggestedPriority: {
+              type: Type.STRING,
+              description: 'Một trong: normal, priority, urgent'
             },
             suggestedArticleIds: {
               type: Type.ARRAY,
@@ -160,6 +191,9 @@ ${articleCatalogText}`;
       intent?: AIChatResponse['intent'];
       riskLevel?: AIChatResponse['riskLevel'];
       shouldEscalate?: boolean;
+      intakeSuggested?: boolean;
+      suggestedTopic?: string;
+      suggestedPriority?: TicketPriority;
       suggestedArticleIds?: string[];
     };
 
@@ -174,6 +208,8 @@ ${articleCatalogText}`;
       Boolean(parsed.shouldEscalate) ||
       safety.shouldEscalate ||
       mergedRisk === 'critical';
+
+    const intakeSuggested = Boolean(parsed.intakeSuggested) || parsed.intent === 'create_ticket';
 
     const suggestedArticles = (parsed.suggestedArticleIds || [])
       .map((id) => articles.find((a) => a.id === id))
@@ -196,6 +232,8 @@ ${articleCatalogText}`;
           intent: 'emergency_safety',
           riskLevel: 'critical',
           shouldEscalate: true,
+          suggestedTopic: parsed.suggestedTopic || SUPPORT_TOPICS[5],
+          suggestedPriority: 'urgent',
           reasonCode: 'AI_AND_SAFETY_CRITICAL',
           suggestedArticles,
           escalationOptions: ['wait_specialist', 'create_ticket', 'end_chat'],
@@ -211,13 +249,20 @@ ${articleCatalogText}`;
         reply: parsed.reply,
         intent: shouldEscalate
           ? 'escalate_specialist'
+          : intakeSuggested
+          ? 'create_ticket'
           : parsed.intent || 'support',
         riskLevel: mergedRisk,
         shouldEscalate,
+        intakeSuggested,
+        suggestedTopic: parsed.suggestedTopic,
+        suggestedPriority: parsed.suggestedPriority || (mergedRisk === 'elevated' ? 'priority' : 'normal'),
         reasonCode: safety.shouldEscalate ? safety.reasonCode : 'AI_RESPONSE',
         suggestedArticles,
         escalationOptions: shouldEscalate
           ? ['wait_specialist', 'create_ticket', 'end_chat']
+          : intakeSuggested
+          ? ['create_ticket']
           : []
       }
     };
@@ -227,7 +272,7 @@ ${articleCatalogText}`;
       ok: false,
       statusCode: 502,
       errorCode: 'AI_UPSTREAM_ERROR',
-      message: `Không thể kết nối dịch vụ AI lúc này (${errMsg}). Bạn có thể chuyển sang kết nối chuyên viên hoặc gửi phiếu hỗ trợ.`
+      message: `Không thể kết nối dịch vụ AI lúc này (${errMsg}). Bạn có thể gửi phiếu hỗ trợ ngay.`
     };
   }
 }

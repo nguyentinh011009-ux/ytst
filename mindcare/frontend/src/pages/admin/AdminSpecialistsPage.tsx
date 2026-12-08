@@ -141,7 +141,7 @@ function AdminSpecialistsInner() {
                 required
                 value={workEmail}
                 onChange={(e) => setWorkEmail(e.target.value)}
-                placeholder="chuyenvien@vts-mindcare.edu.vn"
+                placeholder="chuyenvien@thptvothisau.edu.vn"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>

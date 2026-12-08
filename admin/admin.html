@@ -100,10 +100,10 @@
         <i class="fas fa-heart-pulse"></i> Kiểm tra sức khỏe
     </a>
     <a href="../mindcare/?portal=admin" class="admin-tab-btn" style="text-decoration: none;">
-        <i class="fas fa-brain"></i> Quản trị MindCare
+        <i class="fas fa-brain"></i> Quản trị Tâm lý học đường
     </a>
     <a href="../mindcare/?portal=chuyen-vien" class="admin-tab-btn" style="text-decoration: none;">
-        <i class="fas fa-user-md"></i> Cổng Chuyên viên
+        <i class="fas fa-user-md"></i> Chuyên viên Tâm lý
     </a>
     <button class="admin-tab-btn" onclick="switchTab('tab-send-noti', this)">
         <i class="fas fa-bell"></i> Quản lý thông báo
@@ -2075,21 +2075,21 @@
             <label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1.5px solid #e2e8f0; border-radius: 12px; cursor: pointer; background: #f8fafc;">
                 <input type="radio" name="post-target-radio" value="mindcare" onchange="toggleMindCareCategoryPicker()" style="margin-top: 4px; width: 17px; height: 17px;">
                 <div>
-                    <strong style="color: #0062ff; display: block;">Chuyên trang Tâm lý (YTS MindCare)</strong>
-                    <span style="font-size: 0.82rem; color: #64748b;">Chỉ hiển thị trong Thư viện &amp; Trang chủ MindCare.</span>
+                    <strong style="color: #0062ff; display: block;">Chuyên trang Tâm lý học đường (THPT Võ Thị Sáu)</strong>
+                    <span style="font-size: 0.82rem; color: #64748b;">Chỉ hiển thị trong Thư viện &amp; Trang chủ Chuyên trang Tâm lý.</span>
                 </div>
             </label>
             <label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1.5px solid #e2e8f0; border-radius: 12px; cursor: pointer; background: #f8fafc;">
                 <input type="radio" name="post-target-radio" value="both" onchange="toggleMindCareCategoryPicker()" style="margin-top: 4px; width: 17px; height: 17px;">
                 <div>
-                    <strong style="color: #059669; display: block;">Cả hai (Trang chủ &amp; MindCare)</strong>
-                    <span style="font-size: 0.82rem; color: #64748b;">Đồng bộ xuất hiện cả trang chủ Y tế số lẫn MindCare.</span>
+                    <strong style="color: #059669; display: block;">Cả hai (Trang chủ &amp; Tâm lý học đường)</strong>
+                    <span style="font-size: 0.82rem; color: #64748b;">Đồng bộ xuất hiện cả trang chủ Y tế số lẫn Chuyên trang Tâm lý.</span>
                 </div>
             </label>
         </div>
 
         <div id="modal-mc-category-wrap" style="display: none; margin-bottom: 18px;">
-            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: #334155; margin-bottom: 6px;">Chủ đề trên YTS MindCare:</label>
+            <label style="display: block; font-size: 0.82rem; font-weight: 700; color: #334155; margin-bottom: 6px;">Chủ đề trên Chuyên trang Tâm lý:</label>
             <select id="modal-mc-category" style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; background: white;">
                 <option value="cat-stress">Căng thẳng &amp; Lo âu</option>
                 <option value="cat-mental-health">Sức khỏe tinh thần &amp; Giấc ngủ</option>

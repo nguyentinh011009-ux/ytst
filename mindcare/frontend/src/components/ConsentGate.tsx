@@ -119,7 +119,7 @@ export function ConsentGate({ requirePurpose, children }: ConsentGateProps) {
         <p className="mt-4 text-sm leading-relaxed text-slate-600">
           {missingSpecificPurpose
             ? 'Tài khoản học sinh của bạn đã xác nhận điều khoản chung, nhưng hiện chưa bật quyền cho tính năng này. Bạn có thể cập nhật đồng ý cụ thể bên dưới.'
-            : 'Việc đăng nhập cổng Y tế số không đồng nghĩa với việc tự động đồng ý chia sẻ dữ liệu tâm lý. Vui lòng đọc kỹ cách MindCare bảo vệ thông tin trước khi bắt đầu.'}
+            : 'Việc đăng nhập cổng Y tế số không đồng nghĩa với việc tự động đồng ý chia sẻ dữ liệu tâm lý. Vui lòng đọc kỹ cách Chuyên trang Tâm lý học đường bảo vệ thông tin trước khi bắt đầu.'}
         </p>
 
         {loadingPolicy ? (
@@ -175,7 +175,7 @@ export function ConsentGate({ requirePurpose, children }: ConsentGateProps) {
                 1. Xử lý dữ liệu trao đổi tâm lý tạm thời (Bắt buộc)
               </strong>
               <span className="text-slate-600">
-                Cho phép MindCare mã hóa tạm thời nội dung trao đổi trong phiên/phiếu và xóa nội dung cùng khóa phiên ngay khi kết thúc.
+                Cho phép Chuyên trang Tâm lý học đường mã hóa tạm thời nội dung trao đổi trong phiên/phiếu và xóa nội dung cùng khóa phiên ngay khi kết thúc.
               </span>
             </span>
           </label>

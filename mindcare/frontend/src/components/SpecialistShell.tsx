@@ -10,7 +10,9 @@ import {
   X,
   ExternalLink
 } from 'lucide-react';
+import { PSYCHOLOGY_PORTAL_FULL_NAME } from '@shared/constants';
 import { useAuth } from '../auth/AuthContext';
+import { PortalNotificationsBell } from './PortalNotificationsBell';
 import { SpecialistGuard } from './RoleGuard';
 
 const SPECIALIST_NAV = [
@@ -28,19 +30,24 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
     <SpecialistGuard>
       <div className="min-h-screen bg-[#f1f5f9] font-sans lg:grid lg:grid-cols-[260px_1fr]">
         {/* Mobile Header */}
-        <header className="yts-admin-sidebar flex items-center justify-between px-4 py-3.5 lg:hidden">
-          <div>
-            <p className="font-display text-base font-extrabold text-white">YTS MINDCARE</p>
-            <p className="text-[11px] font-medium text-slate-300 uppercase">Cổng Chuyên viên Tâm lý</p>
+        <header className="yts-admin-sidebar flex items-center justify-between gap-2 px-4 py-3.5 lg:hidden">
+          <div className="min-w-0">
+            <p className="font-display text-base font-extrabold text-white">TÂM LÝ HỌC ĐƯỜNG</p>
+            <p className="truncate text-[11px] font-medium text-slate-300 uppercase">
+              Cổng Chuyên viên · THPT Võ Thị Sáu
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileOpen((v) => !v)}
-            aria-label={mobileOpen ? 'Đóng menu chuyên viên' : 'Mở menu chuyên viên'}
-            className="rounded-lg border border-white/20 p-2 text-white"
-          >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <PortalNotificationsBell role="SPECIALIST" tone="dark" />
+            <button
+              type="button"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label={mobileOpen ? 'Đóng menu chuyên viên' : 'Mở menu chuyên viên'}
+              className="rounded-lg border border-white/20 p-2 text-white"
+            >
+              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </header>
 
         {/* Sidebar */}
@@ -112,7 +119,15 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
         </aside>
 
         <main className="min-w-0 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto w-full max-w-[1440px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1440px]">
+            <div className="mb-5 hidden items-center justify-between gap-4 border-b border-slate-200/80 pb-3 lg:flex">
+              <p className="text-xs font-semibold text-slate-500">
+                {PSYCHOLOGY_PORTAL_FULL_NAME} · Cổng Chuyên viên
+              </p>
+              <PortalNotificationsBell role="SPECIALIST" />
+            </div>
+            {children}
+          </div>
         </main>
       </div>
     </SpecialistGuard>

@@ -38,7 +38,10 @@ function AdminTicketsInner() {
     setNotice(null);
     try {
       const res = await mindCareApi.assignAdminTicket(ticketId, specId);
-      setNotice(`Đã phân công phiếu ${res.ticket.ticketCode} cho ${res.ticket.assignedSpecialistName}.`);
+      const emailDetail = res.emailStatus?.detail ? ` (${res.emailStatus.detail})` : '';
+      setNotice(
+        `Đã phân công phiếu ${res.ticket.ticketCode} cho ${res.ticket.assignedSpecialistName}${emailDetail}.`
+      );
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể phân công phiếu.');
@@ -55,7 +58,7 @@ function AdminTicketsInner() {
           Điều phối phiếu hỗ trợ (Chỉ Metadata)
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Quản trị viên chỉ xem mã phiếu, chủ đề, trạng thái và chuyên viên phụ trách; nội dung tin nhắn tâm lý luôn được giữ riêng tư.
+          Quản trị viên chỉ xem mã phiếu, chủ đề, hình thức danh tính, trạng thái và gửi điều phối kèm email thông báo cho chuyên viên phụ trách.
         </p>
       </div>
 
@@ -93,8 +96,13 @@ function AdminTicketsInner() {
                 <tr key={tk.id}>
                   <td className="px-4 py-3 font-mono text-xs text-slate-700 tabular-nums">
                     {tk.ticketCode}
-                    <div className="text-[11px] text-slate-400">
-                      {tk.purgeStatus === 'purged' ? 'Đã xóa nội dung' : 'Đang mã hóa tạm'}
+                    <div className="text-[11px] font-sans text-slate-500">
+                      {tk.identityMode === 'public' && tk.studentPublicLabel
+                        ? tk.studentPublicLabel
+                        : 'Học sinh ẩn danh'}
+                    </div>
+                    <div className="text-[11px] font-sans text-slate-400">
+                      {tk.purgeStatus === 'purged' ? 'Đã xóa nội dung' : 'Đang lưu tạm bảo mật'}
                     </div>
                   </td>
                   <td className="px-4 py-3">

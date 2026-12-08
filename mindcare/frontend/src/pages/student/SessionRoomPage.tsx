@@ -222,7 +222,10 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
       <div className="yts-form-card mt-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-xs text-slate-500 tabular-nums">
-            Mã phiên: {session.sessionCode}
+            Mã phiên: {session.sessionCode} ·{' '}
+            {session.identityMode === 'public' && session.studentPublicLabel
+              ? `Công khai: ${session.studentPublicLabel}`
+              : 'Chế độ ẩn danh'}
           </span>
           <SessionStatusText status={session.status} />
         </div>

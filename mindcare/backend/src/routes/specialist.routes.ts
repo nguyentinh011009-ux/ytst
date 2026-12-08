@@ -78,3 +78,28 @@ specialistRouter.patch('/availability', async (req, res) => {
 
   res.json({ specialist: spec });
 });
+
+specialistRouter.get('/notifications', async (req, res) => {
+  const store = getDataStore();
+  const notifications = await store.listPortalNotifications({
+    role: 'SPECIALIST',
+    specialistId: req.actor!.specialistId!,
+    limit: 40
+  });
+  res.json({ notifications });
+});
+
+specialistRouter.patch('/notifications/:id/read', async (req, res) => {
+  const store = getDataStore();
+  await store.markPortalNotificationRead(String(req.params.id));
+  res.json({ ok: true });
+});
+
+specialistRouter.post('/notifications/read-all', async (req, res) => {
+  const store = getDataStore();
+  await store.markAllPortalNotificationsRead({
+    role: 'SPECIALIST',
+    specialistId: req.actor!.specialistId!
+  });
+  res.json({ ok: true });
+});

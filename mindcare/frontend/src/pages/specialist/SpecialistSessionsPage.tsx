@@ -149,6 +149,10 @@ function SpecialistSessionsInner() {
                     {ses.topic}
                   </h2>
                   <p className="mt-1 text-xs text-slate-500">
+                    {ses.identityMode === 'public' && ses.studentPublicLabel
+                      ? `Công khai: ${ses.studentPublicLabel}`
+                      : 'Học sinh ẩn danh'}{' '}
+                    ·{' '}
                     {ses.purgeStatus === 'purged'
                       ? `Đã xóa ${ses.deletedMessagesCount} tin nhắn và ${ses.deletedAttachmentsCount} tệp`
                       : `Khởi tạo lúc ${new Date(ses.createdAt).toLocaleString('vi-VN')}`}

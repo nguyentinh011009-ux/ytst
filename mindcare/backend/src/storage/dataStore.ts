@@ -11,6 +11,7 @@ import type {
   ConsentVersion,
   CounselingSession,
   NotificationLog,
+  PortalNotification,
   SessionAttachmentMeta,
   SessionFeedback,
   Specialist,
@@ -119,6 +120,17 @@ export interface MindCareDataStore {
   addNotificationLog(log: NotificationLog): Promise<void>;
   listAuditLogs(limit?: number): Promise<AuditLog[]>;
   addAuditLog(log: AuditLog): Promise<void>;
+  listPortalNotifications(params: {
+    role: 'ADMIN' | 'SPECIALIST';
+    specialistId?: string;
+    limit?: number;
+  }): Promise<PortalNotification[]>;
+  addPortalNotification(notification: PortalNotification): Promise<void>;
+  markPortalNotificationRead(id: string): Promise<void>;
+  markAllPortalNotificationsRead(params: {
+    role: 'ADMIN' | 'SPECIALIST';
+    specialistId?: string;
+  }): Promise<void>;
   saveFeedback(feedback: SessionFeedback): Promise<void>;
   listFeedbacks(): Promise<SessionFeedback[]>;
 }
@@ -148,6 +160,7 @@ class LocalPreviewStore implements MindCareDataStore {
   };
   private notificationLogs: NotificationLog[] = [];
   private auditLogs: AuditLog[] = [];
+  private portalNotifications = new Map<string, PortalNotification>();
   private feedbacks: SessionFeedback[] = [];
 
   async findStudentByLinkedEmail(email: string): Promise<{ id: string } | null> {
@@ -383,6 +396,50 @@ class LocalPreviewStore implements MindCareDataStore {
 
   async addAuditLog(log: AuditLog): Promise<void> {
     this.auditLogs.unshift(log);
+  }
+
+  async listPortalNotifications(params: {
+    role: 'ADMIN' | 'SPECIALIST';
+    specialistId?: string;
+    limit?: number;
+  }): Promise<PortalNotification[]> {
+    return Array.from(this.portalNotifications.values())
+      .filter((n) => {
+        if (params.role === 'ADMIN') return n.recipientRole === 'ADMIN';
+        return (
+          n.recipientRole === 'SPECIALIST' &&
+          (!n.recipientSpecialistId || n.recipientSpecialistId === params.specialistId)
+        );
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, params.limit || 40);
+  }
+
+  async addPortalNotification(notification: PortalNotification): Promise<void> {
+    this.portalNotifications.set(notification.id, notification);
+  }
+
+  async markPortalNotificationRead(id: string): Promise<void> {
+    const existing = this.portalNotifications.get(id);
+    if (existing) {
+      this.portalNotifications.set(id, { ...existing, read: true });
+    }
+  }
+
+  async markAllPortalNotificationsRead(params: {
+    role: 'ADMIN' | 'SPECIALIST';
+    specialistId?: string;
+  }): Promise<void> {
+    for (const [id, n] of this.portalNotifications.entries()) {
+      const matches =
+        params.role === 'ADMIN'
+          ? n.recipientRole === 'ADMIN'
+          : n.recipientRole === 'SPECIALIST' &&
+            (!n.recipientSpecialistId || n.recipientSpecialistId === params.specialistId);
+      if (matches && !n.read) {
+        this.portalNotifications.set(id, { ...n, read: true });
+      }
+    }
   }
 
   async saveFeedback(feedback: SessionFeedback): Promise<void> {
@@ -755,6 +812,47 @@ class FirestoreDataStore implements MindCareDataStore {
 
   async addAuditLog(log: AuditLog): Promise<void> {
     await this.db.collection('mc_audit_logs').doc(log.id).set(log);
+  }
+
+  async listPortalNotifications(params: {
+    role: 'ADMIN' | 'SPECIALIST';
+    specialistId?: string;
+    limit?: number;
+  }): Promise<PortalNotification[]> {
+    const snap = await this.db
+      .collection('mc_notifications')
+      .where('recipientRole', '==', params.role)
+      .get();
+    return snap.docs
+      .map((d) => d.data() as PortalNotification)
+      .filter((n) => {
+        if (params.role === 'ADMIN') return true;
+        return !n.recipientSpecialistId || n.recipientSpecialistId === params.specialistId;
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, params.limit || 40);
+  }
+
+  async addPortalNotification(notification: PortalNotification): Promise<void> {
+    await this.db.collection('mc_notifications').doc(notification.id).set(notification);
+  }
+
+  async markPortalNotificationRead(id: string): Promise<void> {
+    await this.db.collection('mc_notifications').doc(id).set({ read: true }, { merge: true });
+  }
+
+  async markAllPortalNotificationsRead(params: {
+    role: 'ADMIN' | 'SPECIALIST';
+    specialistId?: string;
+  }): Promise<void> {
+    const list = await this.listPortalNotifications({ ...params, limit: 100 });
+    const unread = list.filter((n) => !n.read);
+    if (unread.length === 0) return;
+    const batch = this.db.batch();
+    for (const item of unread) {
+      batch.set(this.db.collection('mc_notifications').doc(item.id), { read: true }, { merge: true });
+    }
+    await batch.commit();
   }
 
   async saveFeedback(feedback: SessionFeedback): Promise<void> {

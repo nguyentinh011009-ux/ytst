@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createTestStore } from '../storage/dataStore.js';
 import {
   buildPrivacySafeReminderEmail,
+  buildSpecialistAssignmentEmail,
   checkAndTriggerPendingTicketReminder,
   selectRandomEligibleSpecialists
 } from './emailReminderService.js';
@@ -150,6 +151,16 @@ test('email reminder body never contains student PII or counseling content', () 
 
   assert.equal(mail.text.includes('stu_'), false);
   assert.equal(mail.text.includes('tên học sinh'), false);
-  assert.equal(mail.html.includes('/specialist/tickets'), true);
+  assert.equal(mail.html.includes('/chuyen-vien/tickets'), true);
   assert.equal(mail.text.includes('5'), true);
+
+  const assignMail = buildSpecialistAssignmentEmail({
+    specialistName: 'Cô Lan',
+    ticketCode: 'MC-888',
+    topic: 'Áp lực học tập',
+    priority: 'priority',
+    appUrl: 'https://example.com/mindcare'
+  });
+  assert.equal(assignMail.subject.includes('MC-888'), true);
+  assert.equal(assignMail.html.includes('/chuyen-vien/tickets'), true);
 });

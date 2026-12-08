@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   MessageSquareHeart,
-  Users,
   Clock,
   Send,
   Paperclip,
@@ -11,7 +10,8 @@ import {
   ArrowRight,
   FileText,
   MessageCircle,
-  LifeBuoy
+  LifeBuoy,
+  ShieldCheck
 } from 'lucide-react';
 import { RoleGuard } from '../../components/RoleGuard';
 import { ConsentGate } from '../../components/ConsentGate';
@@ -20,9 +20,11 @@ import { PriorityText, SessionStatusText, TicketStatusText } from '../../compone
 import { AttachmentViewer } from '../../components/AttachmentViewer';
 import { mindCareApi } from '../../services/api';
 import { useAuth } from '../../auth/AuthContext';
-import { SUPPORT_TOPICS } from '@shared/constants';
+import { formatStudentPublicLabel } from '../../utils/aiSupportFlow';
+import { PSYCHOLOGY_PORTAL_SHORT_NAME, SUPPORT_TOPICS } from '@shared/constants';
 import type {
   CounselingSession,
+  IdentityMode,
   SessionMessage,
   SupportTicket,
   TicketPriority
@@ -36,11 +38,7 @@ function SupportHubInner() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { session: authSession } = useAuth();
 
-  const [availability, setAvailability] = useState<{
-    onlineCount: number;
-    busyCount: number;
-    operatingHoursText: string;
-  } | null>(null);
+  const [operatingHoursText, setOperatingHoursText] = useState<string>('');
   const [sessions, setSessions] = useState<CounselingSession[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [filterKind, setFilterKind] = useState<'all' | 'session' | 'ticket'>('all');
@@ -60,6 +58,7 @@ function SupportHubInner() {
   const [priority, setPriority] = useState<TicketPriority>(
     searchParams.get('priority') === 'urgent' ? 'urgent' : 'normal'
   );
+  const [identityMode, setIdentityMode] = useState<IdentityMode>('anonymous');
   const [initialMessage, setInitialMessage] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -75,11 +74,7 @@ function SupportHubInner() {
         mindCareApi.listMySessions(),
         mindCareApi.listMyTickets()
       ]);
-      setAvailability({
-        onlineCount: availRes.onlineCount,
-        busyCount: availRes.busyCount,
-        operatingHoursText: availRes.operatingHoursText
-      });
+      setOperatingHoursText(availRes.operatingHoursText);
       setSessions(sesRes.sessions);
       setTickets(tkRes.tickets);
 
@@ -159,6 +154,7 @@ function SupportHubInner() {
       const res = await mindCareApi.createTicket({
         topic,
         priority,
+        identityMode,
         message: initialMessage.trim()
       });
       setInitialMessage('');
@@ -229,34 +225,32 @@ function SupportHubInner() {
     }
   };
 
+  const publicPreviewLabel = formatStudentPublicLabel(
+    authSession?.displayName || 'Học sinh',
+    authSession?.studentClassName
+  );
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      {/* Top Action Header */}
+      {/* Top Action Header — Strictly two student entry actions: Tạo phiếu hỗ trợ & Trò chuyện */}
       <div className="yts-form-card flex flex-col justify-between gap-5 p-6 sm:flex-row sm:items-center">
         <div>
           <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
-            Hỗ trợ tâm lý thống nhất
+            {PSYCHOLOGY_PORTAL_SHORT_NAME}
           </p>
           <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
             Trung tâm hỗ trợ
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600">
-            {availability && (
-              <>
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>
-                    <strong className="font-mono text-slate-900 tabular-nums">
-                      {availability.onlineCount}
-                    </strong>{' '}
-                    chuyên viên trực tuyến
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-[#0062ff]" />
-                  <span>{availability.operatingHoursText}</span>
-                </span>
-              </>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+              <span>AI lắng nghe &amp; điều phối phù hợp khi bạn bắt đầu trò chuyện</span>
+            </span>
+            {operatingHoursText && (
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-[#0062ff]" />
+                <span>{operatingHoursText}</span>
+              </span>
             )}
           </div>
         </div>
@@ -268,7 +262,7 @@ function SupportHubInner() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
           >
             <Plus className="h-4 w-4" />
-            <span>{showCreateForm ? 'Đóng biểu mẫu' : 'Gửi phiếu mới'}</span>
+            <span>{showCreateForm ? 'Đóng biểu mẫu' : 'Tạo phiếu hỗ trợ'}</span>
           </button>
           <Link
             to="/support/chat"
@@ -291,13 +285,13 @@ function SupportHubInner() {
         </div>
       )}
 
-      {/* Optional Direct Ticket Form */}
+      {/* Create Ticket Form */}
       {showCreateForm && (
         <form onSubmit={handleCreateTicket} className="yts-form-card mt-5 p-6">
           <h2 className="font-display text-lg font-bold text-[#1e293b]">
-            Tạo phiếu hỗ trợ riêng với chuyên viên
+            Tạo phiếu hỗ trợ mới
           </h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
             <div>
               <label htmlFor="hub-tk-topic" className="block text-xs font-bold text-slate-700 uppercase">
                 Chủ đề
@@ -330,7 +324,42 @@ function SupportHubInner() {
                 <option value="urgent">Khẩn cấp</option>
               </select>
             </div>
+            <div>
+              <span className="block text-xs font-bold text-slate-700 uppercase">
+                Chế độ hiển thị danh tính
+              </span>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIdentityMode('anonymous')}
+                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    identityMode === 'anonymous'
+                      ? 'border-[#0062ff] bg-blue-50 text-[#0062ff]'
+                      : 'border-slate-300 bg-white text-slate-700'
+                  }`}
+                >
+                  Ẩn danh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIdentityMode('public')}
+                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    identityMode === 'public'
+                      ? 'border-[#0062ff] bg-blue-50 text-[#0062ff]'
+                      : 'border-slate-300 bg-white text-slate-700'
+                  }`}
+                >
+                  Công khai
+                </button>
+              </div>
+            </div>
           </div>
+
+          <p className="mt-2 text-xs text-slate-500">
+            {identityMode === 'public'
+              ? `Chuyên viên tiếp nhận sẽ thấy tên hiển thị: ${publicPreviewLabel}.`
+              : 'Danh tính của bạn được giữ ẩn danh bằng mã bảo mật.'}
+          </p>
 
           <div className="mt-4">
             <label htmlFor="hub-tk-msg" className="block text-xs font-bold text-slate-700 uppercase">
@@ -343,11 +372,17 @@ function SupportHubInner() {
               onChange={(e) => setInitialMessage(e.target.value)}
               maxLength={3000}
               placeholder="Mô tả ngắn vấn đề bạn đang gặp phải. Chỉ bạn và chuyên viên phụ trách mới đọc được..."
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
             />
           </div>
 
-          <div className="mt-4 flex justify-end">
+          <div className="mt-4 flex justify-end gap-2">
+            <Link
+              to="/support/chat?intake=ticket"
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Hoặc để AI hỏi &amp; tạo giúp
+            </Link>
             <button
               type="submit"
               disabled={creating}
@@ -367,7 +402,7 @@ function SupportHubInner() {
             <h2 className="font-display text-base font-bold text-slate-900">
               Lịch sử phiên &amp; phiếu ({unifiedItems.length})
             </h2>
-            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold">
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 text-xs font-semibold">
               {(
                 [
                   { id: 'all', label: 'Tất cả' },
@@ -394,7 +429,7 @@ function SupportHubInner() {
           {loading ? (
             <div className="h-44 animate-pulse rounded-2xl bg-slate-200/70" />
           ) : unifiedItems.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-7 text-center">
+            <div className="yts-form-card p-7 text-center">
               <p className="text-sm text-slate-600">
                 Bạn chưa có phiên trò chuyện hoặc phiếu hỗ trợ nào.
               </p>
@@ -403,7 +438,7 @@ function SupportHubInner() {
                 className="yts-btn-primary mt-4 inline-flex items-center gap-2 px-5 py-2.5 text-sm"
               >
                 <MessageSquareHeart className="h-4 w-4" />
-                <span>Bắt đầu trò chuyện</span>
+                <span>Trò chuyện ngay</span>
               </Link>
             </div>
           ) : (
@@ -413,7 +448,7 @@ function SupportHubInner() {
                 return (
                   <div
                     key={`ses-${ses.id}`}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-[#0062ff]/50"
+                    className="yts-form-card p-4 transition hover:border-[#0062ff]/50"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0062ff]">
@@ -429,6 +464,8 @@ function SupportHubInner() {
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                       <span>
                         <PriorityText priority={ses.priority} />
+                        {' · '}
+                        {ses.identityMode === 'public' ? 'Công khai' : 'Ẩn danh'}
                         {' · '}
                         {ses.specialistName || 'Chờ chuyên viên'}
                       </span>
@@ -462,10 +499,10 @@ function SupportHubInner() {
                   key={`tk-${tk.id}`}
                   type="button"
                   onClick={() => handleSelectTicket(tk.id)}
-                  className={`w-full rounded-2xl border p-4 text-left shadow-xs transition ${
+                  className={`yts-form-card w-full p-4 text-left transition ${
                     isSelected
-                      ? 'border-[#0062ff] bg-blue-50/40'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-[#0062ff] bg-blue-50/70'
+                      : 'hover:border-slate-300'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -480,7 +517,11 @@ function SupportHubInner() {
                     {tk.topic}
                   </p>
                   <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500">
-                    <PriorityText priority={tk.priority} />
+                    <span>
+                      <PriorityText priority={tk.priority} />
+                      {' · '}
+                      {tk.identityMode === 'public' ? 'Công khai' : 'Ẩn danh'}
+                    </span>
                     <span>{tk.assignedSpecialistName || 'Chờ tiếp nhận'}</span>
                   </div>
                 </button>
@@ -495,12 +536,18 @@ function SupportHubInner() {
             <div className="yts-form-card p-6">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className="font-mono font-bold text-slate-700 tabular-nums">
                       {selectedTicket.ticketCode}
                     </span>
                     <span>·</span>
                     <PriorityText priority={selectedTicket.priority} />
+                    <span>·</span>
+                    <span>
+                      {selectedTicket.identityMode === 'public'
+                        ? `Công khai (${selectedTicket.studentPublicLabel || authSession?.displayName})`
+                        : 'Ẩn danh'}
+                    </span>
                   </div>
                   <h2 className="mt-1 font-display text-xl font-bold text-slate-900">
                     {selectedTicket.topic}
@@ -617,7 +664,7 @@ function SupportHubInner() {
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
                       placeholder="Nhập phản hồi gửi chuyên viên..."
-                      className="min-w-[180px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                      className="min-w-[180px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
                     />
                     <button
                       type="submit"
@@ -632,13 +679,13 @@ function SupportHubInner() {
               )}
             </div>
           ) : (
-            <div className="flex h-full min-h-[300px] flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-8 text-center">
+            <div className="yts-form-card flex h-full min-h-[300px] flex-col items-center justify-center p-8 text-center">
               <LifeBuoy className="h-9 w-9 text-[#0062ff]/50" />
               <p className="mt-3 font-display text-base font-bold text-slate-900">
                 Chọn phiếu bên trái hoặc bắt đầu Trò chuyện
               </p>
               <p className="mt-1 max-w-sm text-sm text-slate-500">
-                Khi vào mục Trò chuyện, AI sẽ lắng nghe trước và điều phối chuyên viên hoặc tạo phiếu khi bạn cần.
+                Khi vào mục Trò chuyện, AI sẽ lắng nghe trước và tự động điều phối chuyên viên hoặc tạo phiếu từng bước cho bạn.
               </p>
               <Link
                 to="/support/chat"

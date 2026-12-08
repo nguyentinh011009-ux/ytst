@@ -4,6 +4,8 @@ import { Menu, X, LogOut, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { resolveYtsRootPath } from '../config/runtime';
 import { YTS_SCHOOL_LOGO_URL } from './RoleGuard';
+import { PSYCHOLOGY_PORTAL_FULL_NAME } from '@shared/constants';
+import sanctuaryBackdropUrl from '../assets/psychology-bg.jpg';
 
 const STUDENT_NAV_ITEMS = [
   { to: '/', label: 'Trang chủ', end: true },
@@ -29,9 +31,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const isStudentSignedIn = session?.role === 'STUDENT';
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f8fafc] text-[#1e293b]">
+    <div className="relative flex min-h-screen flex-col bg-[#f8fafc] text-[#1e293b]">
+      {/* Subtle Sanctuary Backdrop Layer */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <img
+          src={sanctuaryBackdropUrl}
+          alt=""
+          className="h-full w-full object-cover opacity-[0.16] saturate-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#f8fafc]/75 via-[#f8fafc]/78 to-white/92" />
+      </div>
+
       {/* Synchronized YTS Glass Header */}
-      <header className="yts-glass-header sticky top-0 z-40">
+      <header className="yts-glass-header sticky top-0 z-40 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link to="/" className="flex shrink-0 items-center gap-3 whitespace-nowrap">
             <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-white shadow-xs ring-1 ring-slate-200/70">
@@ -43,16 +55,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex flex-col leading-tight">
               <span className="hidden text-[11px] font-bold tracking-wide text-[#64748b] uppercase sm:block">
-                Trường THPT Võ Thị Sáu · BRVT
+                Trường THPT Võ Thị Sáu (Bà Rịa - Vũng Tàu)
               </span>
-              <span className="yts-title-bottom text-base tracking-[2px] sm:text-lg">
-                YTS MINDCARE
+              <span className="yts-title-bottom text-sm sm:text-base">
+                TÂM LÝ HỌC ĐƯỜNG
               </span>
             </div>
           </Link>
 
           <nav
-            aria-label="Điều hướng học sinh MindCare"
+            aria-label="Điều hướng Chuyên trang Tâm lý học đường"
             className="hidden items-center gap-1.5 md:flex"
           >
             {STUDENT_NAV_ITEMS.map((item) => {
@@ -188,13 +200,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
         )}
       </header>
 
-      <main className="flex-1">{children}</main>
+      <main className="relative z-10 flex-1">{children}</main>
 
       {/* Synchronized Dark YTS Footer */}
-      <footer className="yts-footer mt-16 px-4 py-10 text-center">
+      <footer className="yts-footer relative z-10 mt-16 px-4 py-10 text-center">
         <div className="mx-auto max-w-6xl">
           <h3 className="font-display text-lg font-bold text-white">
-            Phòng Y tế & Tổ Tư vấn Tâm lý · YTS MindCare
+            {PSYCHOLOGY_PORTAL_FULL_NAME}
           </h3>
           <p className="mx-auto mt-2 max-w-2xl text-xs leading-relaxed text-slate-300">
             Tầng trệt - Tòa B3, Trường THPT Võ Thị Sáu - Bà Rịa - Vũng Tàu, Ấp Hiệp Hòa, Xã Đất Đỏ, Thành phố Hồ Chí Minh.

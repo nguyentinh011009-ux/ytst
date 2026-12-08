@@ -19,13 +19,17 @@ import {
 } from '../config/firebase';
 import {
   SEED_ADMIN_SETTINGS,
+  SEED_AI_TRAINING_DATA,
   SEED_ARTICLES,
   SEED_CATEGORIES,
   SEED_CONSENT_VERSION
 } from '@shared/seedDefaults';
 import {
   MIN_PENDING_EMAIL_THRESHOLD,
-  MAX_PENDING_EMAIL_THRESHOLD
+  MAX_PENDING_EMAIL_THRESHOLD,
+  PSYCHOLOGY_PORTAL_FULL_NAME,
+  PSYCHOLOGY_PORTAL_SHORT_NAME,
+  SUPPORT_TOPICS
 } from '@shared/constants';
 import type {
   AIChatResponse,
@@ -38,7 +42,9 @@ import type {
   Category,
   ConsentVersion,
   CounselingSession,
+  IdentityMode,
   NotificationLog,
+  PortalNotification,
   PurgeStatus,
   SessionMessage,
   Specialist,
@@ -49,6 +55,10 @@ import type {
   TicketStatus,
   UserRole
 } from '@shared/types';
+import {
+  buildSpecialistAssignmentEmailPayload,
+  dispatchEmailViaGasFailover
+} from './emailDispatcher';
 import {
   computeClientStudentPseudoId,
   decryptClientMessage,
@@ -158,10 +168,20 @@ function normalizeSharedPostToArticle(id: string, data: RawSharedPost): Article 
     references: ['Ban Biên tập Phòng Y tế số · THPT Võ Thị Sáu'],
     disclaimer:
       'Bài viết tuyên truyền và hỗ trợ thông tin sức khỏe học đường tại THPT Võ Thị Sáu, không thay thế chẩn đoán y khoa.',
-    authorDisplay: 'Ban Biên tập Y tế số VTS',
+    authorDisplay: 'Ban Biên tập Y tế số THPT Võ Thị Sáu',
     createdAt: createdIso,
     updatedAt: createdIso
   };
+}
+
+function normalizeLegacyArticleBrand(article: Article): Article {
+  if (!article.authorDisplay || /mindcare/i.test(article.authorDisplay)) {
+    return {
+      ...article,
+      authorDisplay: `Ban Biên tập ${PSYCHOLOGY_PORTAL_SHORT_NAME}`
+    };
+  }
+  return article;
 }
 
 async function fetchSharedMindCarePosts(includeAllTargets = false): Promise<Article[]> {
@@ -179,6 +199,44 @@ async function fetchSharedMindCarePosts(includeAllTargets = false): Promise<Arti
     return shared;
   } catch {
     return [];
+  }
+}
+
+function resolveSpecialistPortalUrl(): string {
+  if (typeof window === 'undefined') return 'https://ytesovts.netlify.app/mindcare/?portal=chuyen-vien';
+  const origin = window.location.origin;
+  const pathname = window.location.pathname;
+  const idx = pathname.indexOf('/mindcare');
+  const basePath = idx >= 0 ? pathname.slice(0, idx + '/mindcare'.length) : '/mindcare';
+  return `${origin}${basePath}/?portal=chuyen-vien`;
+}
+
+function formatPublicStudentLabel(displayName: string, className?: string): string {
+  const cleanName = displayName.trim() || 'Học sinh Y tế số';
+  const cleanClass = (className || '').trim();
+  return cleanClass ? `${cleanName} (${cleanClass})` : cleanName;
+}
+
+async function emitPortalNotifications(
+  entries: Array<Omit<PortalNotification, 'id' | 'read' | 'createdAt'>>
+): Promise<void> {
+  try {
+    const db = requireDb();
+    const nowIso = new Date().toISOString();
+    const batch = writeBatch(db);
+    for (const item of entries) {
+      const id = randomId('pnoti');
+      const docData: PortalNotification = {
+        id,
+        ...item,
+        read: false,
+        createdAt: nowIso
+      };
+      batch.set(doc(db, 'mc_notifications', id), docData);
+    }
+    await batch.commit();
+  } catch {
+    // Non-blocking notification persistence
   }
 }
 
@@ -201,7 +259,7 @@ async function notifyMainYtsAdmin(params: {
       params.kind === 'session' ? 'Yêu cầu trò chuyện 1-1' : 'Phiếu hỗ trợ tâm lý';
 
     await addDoc(collection(db, 'yt_notifications'), {
-      sender: 'YTS MindCare',
+      sender: PSYCHOLOGY_PORTAL_SHORT_NAME,
       targetType: 'admin_only',
       type: 'mindcare_alert',
       priority: params.priority,
@@ -209,9 +267,9 @@ async function notifyMainYtsAdmin(params: {
       mindcareKind: params.kind,
       title:
         params.priority === 'urgent'
-          ? `[MindCare · KHẨN] ${kindLabel} (${params.code})`
-          : `[MindCare] ${kindLabel} (${params.code})`,
-      content: `Mã xử lý: ${params.code}\nLoại: ${kindLabel}\nChủ đề: ${params.topic}\nMức độ: ${priorityText}${params.note ? `\nGhi chú: ${params.note}` : ''}\n\nVui lòng mở Cổng Chuyên viên MindCare để tiếp nhận (nội dung chi tiết được mã hóa riêng tư giữa học sinh và chuyên viên).`,
+          ? `[Tâm lý · KHẨN] ${kindLabel} (${params.code})`
+          : `[Tâm lý học đường] ${kindLabel} (${params.code})`,
+      content: `Mã xử lý: ${params.code}\nLoại: ${kindLabel}\nChủ đề: ${params.topic}\nMức độ: ${priorityText}${params.note ? `\nGhi chú: ${params.note}` : ''}\n\nVui lòng mở Cổng Chuyên viên Tâm lý học đường để tiếp nhận (nội dung chi tiết được mã hóa riêng tư giữa học sinh và chuyên viên).`,
       timestamp: serverTimestamp()
     });
   } catch {
@@ -280,7 +338,7 @@ async function ensureSeeded(): Promise<void> {
 
 async function findStudentByEmail(
   email: string
-): Promise<{ id: string; displayName: string } | null> {
+): Promise<{ id: string; displayName: string; className?: string } | null> {
   const db = requireDb();
   const candidates = Array.from(new Set([email.trim(), email.trim().toLowerCase()])).filter(Boolean);
   for (const candidate of candidates) {
@@ -289,10 +347,17 @@ async function findStudentByEmail(
     );
     if (!snap.empty) {
       const docSnap = snap.docs[0];
-      const data = docSnap.data() as { fullName?: string; name?: string };
+      const data = docSnap.data() as {
+        fullName?: string;
+        name?: string;
+        className?: string;
+        class?: string;
+        lop?: string;
+      };
       return {
         id: docSnap.id,
-        displayName: data.fullName || data.name || 'Học sinh Y tế số'
+        displayName: data.fullName || data.name || 'Học sinh Y tế số',
+        className: (data.className || data.class || data.lop || '').trim() || undefined
       };
     }
   }
@@ -667,7 +732,7 @@ export const firestoreDirect = {
       const specialist = await findSpecialistByAuthUser(user.uid, lowerEmail);
       if (!specialist) {
         throw new DirectPortalAuthError(
-          `Tài khoản ${email || user.uid} chưa được Quản trị viên cấp quyền Chuyên viên Tâm lý MindCare.`,
+          `Tài khoản ${email || user.uid} chưa được Quản trị viên cấp quyền Chuyên viên Tâm lý học đường.`,
           'NOT_SPECIALIST'
         );
       }
@@ -731,6 +796,7 @@ export const firestoreDirect = {
       mode: 'firebase',
       role: 'STUDENT',
       displayName: student.displayName,
+      studentClassName: student.className,
       emailMasked: maskEmail(email),
       studentPseudoId,
       consentRequired,
@@ -797,10 +863,12 @@ export const firestoreDirect = {
       const db = requireDb();
       const snap = await getDocs(collection(db, 'mc_articles'));
       if (!snap.empty) {
-        mcArticles = snap.docs.map((d) => ({
-          ...(d.data() as Article),
-          sourceCollection: 'mc_articles'
-        }));
+        mcArticles = snap.docs.map((d) =>
+          normalizeLegacyArticleBrand({
+            ...(d.data() as Article),
+            sourceCollection: 'mc_articles'
+          })
+        );
       }
     } catch {
       mcArticles = SEED_ARTICLES;
@@ -854,7 +922,10 @@ export const firestoreDirect = {
         const db = requireDb();
         const snap = await getDoc(doc(db, 'mc_articles', id));
         article = snap.exists()
-          ? { ...(snap.data() as Article), sourceCollection: 'mc_articles' }
+          ? normalizeLegacyArticleBrand({
+              ...(snap.data() as Article),
+              sourceCollection: 'mc_articles'
+            })
           : undefined;
       } catch {
         article = undefined;
@@ -984,7 +1055,7 @@ export const firestoreDirect = {
       coverVariant: payload.coverVariant || 'calm-wave',
       references: payload.references,
       disclaimer: payload.disclaimer.trim(),
-      authorDisplay: 'Ban Biên tập YTS MindCare',
+      authorDisplay: `Ban Biên tập ${PSYCHOLOGY_PORTAL_SHORT_NAME}`,
       createdAt,
       updatedAt: nowIso
     };
@@ -1058,6 +1129,8 @@ export const firestoreDirect = {
         intent: 'emergency_safety',
         riskLevel: 'critical',
         shouldEscalate: true,
+        suggestedTopic: SUPPORT_TOPICS[5],
+        suggestedPriority: 'urgent',
         reasonCode: safety.reasonCode,
         suggestedArticles: emergencyArticles,
         escalationOptions: ['wait_specialist', 'create_ticket', 'end_chat'],
@@ -1068,7 +1141,7 @@ export const firestoreDirect = {
 
     if (!settings.aiEnabled) {
       throw new Error(
-        'Tính năng Trò chuyện AI tạm thời đang tắt bởi quản trị viên. Bạn có thể kết nối chuyên viên hoặc tạo phiếu hỗ trợ.'
+        'Tính năng Trò chuyện AI tạm thời đang tắt bởi quản trị viên. Bạn có thể tạo phiếu hỗ trợ để chuyên viên tiếp nhận.'
       );
     }
 
@@ -1082,12 +1155,31 @@ export const firestoreDirect = {
       .map((a) => `[${a.id}] ${a.title} (${a.categoryName})`)
       .join('\n');
 
-    const fullPrompt = `Bạn là trợ lý lắng nghe tâm lý học đường ban đầu của YTS MindCare (Trường THPT Võ Thị Sáu).
+    const trainingEntries =
+      settings.aiTrainingDataset && settings.aiTrainingDataset.length > 0
+        ? settings.aiTrainingDataset
+        : SEED_AI_TRAINING_DATA;
+    const trainingHints = trainingEntries
+      .map(
+        (entry) =>
+          `- Chủ đề: "${entry.topic}" | Từ khóa: ${entry.keywords.join(', ')} | Tuyến: ${entry.recommendedRoute} | Hướng dẫn: ${entry.guidance}`
+      )
+      .join('\n');
+
+    const lowerMsg = message.toLowerCase();
+    const matchedTraining = trainingEntries.find((entry) =>
+      entry.keywords.some((kw) => lowerMsg.includes(kw.toLowerCase()))
+    );
+
+    const fullPrompt = `Bạn là trợ lý lắng nghe và điều phối tâm lý học đường ban đầu của ${PSYCHOLOGY_PORTAL_FULL_NAME}.
 Nguyên tắc:
 - Không chẩn đoán bệnh tâm thần, không kê đơn thuốc, không phán xét.
-- Không giữ học sinh lại nếu muốn gặp chuyên viên.
+- Lắng nghe và đánh giá mức độ/nhu cầu của học sinh để điều phối phù hợp (tự chăm sóc, kết nối chuyên viên 1-1, hoặc lập phiếu hỗ trợ từng bước).
 - Trả lời tiếng Việt ấm áp, bình tĩnh, ngắn gọn (3-5 câu), xưng "mình" và "bạn".
+- Chỉ trả về nội dung trả lời tự nhiên bằng tiếng Việt, KHÔNG chèn JSON hay ký tự code.
 - Hướng dẫn quản trị viên: ${settings.aiSystemGuidance}
+- Dữ liệu huấn luyện điều phối tình huống học đường:
+${trainingHints}
 - Bài viết tham khảo hiện có:\n${articleHints}
 
 Lịch sử gần đây:\n${sanitizedHistory}
@@ -1102,7 +1194,7 @@ Học sinh: ${sanitizedMessage}`;
     });
 
     if (!res.ok) {
-      throw new Error('Dịch vụ AI tạm thời gián đoạn. Bạn có thể kết nối chuyên viên 1-1 hoặc gửi phiếu hỗ trợ.');
+      throw new Error('Dịch vụ AI tạm thời gián đoạn. Bạn có thể gửi phiếu hỗ trợ để chuyên viên phản hồi.');
     }
 
     const raw = (await res.json()) as {
@@ -1117,26 +1209,54 @@ Học sinh: ${sanitizedMessage}`;
       '';
 
     if (!replyText.trim()) {
-      throw new Error('Không nhận được phản hồi hợp lệ từ AI. Vui lòng thử kết nối chuyên viên.');
+      throw new Error('Không nhận được phản hồi hợp lệ từ AI. Vui lòng thử gửi phiếu hỗ trợ.');
     }
 
-    const lowerMsg = message.toLowerCase();
     const suggestedArticles = articles
       .filter(
         (a) =>
-          lowerMsg.includes('thi') && a.categoryId === 'cat-study' ||
-          lowerMsg.includes('ngủ') && a.categoryId === 'cat-mental-health' ||
-          lowerMsg.includes('gia đình') && a.categoryId === 'cat-family'
+          (lowerMsg.includes('thi') && a.categoryId === 'cat-study') ||
+          (lowerMsg.includes('ngủ') && a.categoryId === 'cat-mental-health') ||
+          (lowerMsg.includes('gia đình') && a.categoryId === 'cat-family')
       )
       .slice(0, 2);
     const fallbackSuggested =
       suggestedArticles.length > 0 ? suggestedArticles : articles.slice(0, 2);
 
+    const routeRecommend = matchedTraining?.recommendedRoute || 'self_care';
+    const shouldEscalate =
+      safety.shouldEscalate ||
+      routeRecommend === 'specialist' ||
+      safety.riskLevel === 'elevated';
+    const intakeSuggested =
+      routeRecommend === 'ticket' ||
+      lowerMsg.includes('tạo phiếu') ||
+      lowerMsg.includes('gửi phiếu');
+
+    const suggestedTopic =
+      matchedTraining && SUPPORT_TOPICS.includes(matchedTraining.topic)
+        ? matchedTraining.topic
+        : SUPPORT_TOPICS[0];
+
+    const suggestedPriority: TicketPriority =
+      safety.riskLevel === 'elevated'
+        ? 'priority'
+        : matchedTraining?.recommendedRoute === 'specialist'
+          ? 'priority'
+          : 'normal';
+
     return {
       reply: replyText.trim(),
-      intent: safety.shouldEscalate ? 'escalate_specialist' : 'support',
+      intent: shouldEscalate
+        ? 'escalate_specialist'
+        : intakeSuggested
+          ? 'create_ticket'
+          : 'support',
       riskLevel: safety.riskLevel,
-      shouldEscalate: safety.shouldEscalate,
+      shouldEscalate,
+      intakeSuggested,
+      suggestedTopic,
+      suggestedPriority,
       reasonCode: safety.reasonCode,
       suggestedArticles: fallbackSuggested.map((a) => ({
         id: a.id,
@@ -1144,9 +1264,11 @@ Học sinh: ${sanitizedMessage}`;
         categoryName: a.categoryName,
         readingTimeMinutes: a.readingTimeMinutes
       })),
-      escalationOptions: safety.shouldEscalate
+      escalationOptions: shouldEscalate
         ? ['wait_specialist', 'create_ticket', 'end_chat']
-        : [],
+        : intakeSuggested
+          ? ['create_ticket']
+          : [],
       operatingHoursNotice: `${settings.operatingHoursText}. ${settings.afterHoursNotice}`
     };
   },
@@ -1181,6 +1303,7 @@ Học sinh: ${sanitizedMessage}`;
     topic: string;
     priority: TicketPriority;
     source?: 'direct' | 'ai_escalation' | 'emergency_escalation';
+    identityMode?: IdentityMode;
     initialNote?: string;
   }) {
     const student = await requirePortalSession('student');
@@ -1188,10 +1311,18 @@ Học sinh: ${sanitizedMessage}`;
     const db = requireDb();
     const nowIso = new Date().toISOString();
     const id = randomId('ses');
+    const identityMode: IdentityMode = payload.identityMode || 'anonymous';
+    const studentPublicLabel =
+      identityMode === 'public'
+        ? formatPublicStudentLabel(student.displayName, student.studentClassName)
+        : null;
+
     const session: CounselingSession = {
       id,
       sessionCode: `MC-11-${Math.floor(1000 + Math.random() * 9000)}`,
       studentPseudoId: student.studentPseudoId,
+      identityMode,
+      studentPublicLabel,
       specialistId: null,
       specialistName: null,
       topic: payload.topic.trim(),
@@ -1206,7 +1337,7 @@ Học sinh: ${sanitizedMessage}`;
       durationSeconds: null,
       deletedMessagesCount: 0,
       deletedAttachmentsCount: 0,
-      source: payload.source || 'direct'
+      source: payload.source || 'ai_escalation'
     };
 
     await setDoc(doc(db, 'mc_counseling_sessions', id), session);
@@ -1215,22 +1346,52 @@ Học sinh: ${sanitizedMessage}`;
         scopeType: 'session',
         scopeId: id,
         senderRole: 'STUDENT',
-        senderLabel: 'Học sinh',
+        senderLabel: studentPublicLabel || 'Học sinh ẩn danh',
         plaintext: payload.initialNote.trim()
       });
     }
-    await notifyMainYtsAdmin({
-      kind: 'session',
-      code: session.sessionCode,
-      topic: session.topic,
-      priority: session.priority,
-      note:
-        session.source === 'emergency_escalation'
-          ? 'AI phát hiện dấu hiệu cần hỗ trợ khẩn cấp và điều phối chuyên viên.'
-          : session.source === 'ai_escalation'
-            ? 'Được điều phối từ trợ lý AI MindCare.'
-            : undefined
-    });
+    await Promise.all([
+      emitPortalNotifications([
+        {
+          recipientRole: 'ADMIN',
+          recipientSpecialistId: null,
+          kind: 'session',
+          refId: session.id,
+          code: session.sessionCode,
+          topic: session.topic,
+          priority: session.priority,
+          identityMode,
+          studentPublicLabel,
+          title: `Yêu cầu trò chuyện 1-1 mới (${session.sessionCode})`,
+          message: `${studentPublicLabel || 'Học sinh ẩn danh'} vừa được AI điều phối kết nối chuyên viên · Chủ đề: ${session.topic}`
+        },
+        {
+          recipientRole: 'SPECIALIST',
+          recipientSpecialistId: null,
+          kind: 'session',
+          refId: session.id,
+          code: session.sessionCode,
+          topic: session.topic,
+          priority: session.priority,
+          identityMode,
+          studentPublicLabel,
+          title: `Có phiên 1-1 đang chờ tiếp nhận (${session.sessionCode})`,
+          message: `${studentPublicLabel || 'Học sinh ẩn danh'} · Chủ đề: ${session.topic}`
+        }
+      ]),
+      notifyMainYtsAdmin({
+        kind: 'session',
+        code: session.sessionCode,
+        topic: session.topic,
+        priority: session.priority,
+        note:
+          session.source === 'emergency_escalation'
+            ? 'AI phát hiện dấu hiệu cần hỗ trợ khẩn cấp và điều phối chuyên viên.'
+            : session.source === 'ai_escalation'
+              ? `Được điều phối từ trợ lý AI (${PSYCHOLOGY_PORTAL_SHORT_NAME}).`
+              : undefined
+      })
+    ]);
     const avail = await this.getAvailability();
     return { session, onlineSpecialistsCount: avail.onlineCount };
   },
@@ -1359,7 +1520,10 @@ Học sinh: ${sanitizedMessage}`;
       scopeType: 'session',
       scopeId: id,
       senderRole: actor.role,
-      senderLabel: actor.role === 'SPECIALIST' ? actor.displayName : 'Học sinh',
+      senderLabel:
+        actor.role === 'SPECIALIST'
+          ? actor.displayName
+          : session.studentPublicLabel || 'Học sinh ẩn danh',
       plaintext: content
     });
     return { ok: true, ...res };
@@ -1396,16 +1560,29 @@ Học sinh: ${sanitizedMessage}`;
     };
   },
 
-  async createTicket(payload: { topic: string; priority: TicketPriority; message: string }) {
+  async createTicket(payload: {
+    topic: string;
+    priority: TicketPriority;
+    identityMode?: IdentityMode;
+    message: string;
+  }) {
     const student = await requirePortalSession('student');
     if (!student.studentPseudoId) throw new Error('Thiếu mã ẩn danh học sinh.');
     const db = requireDb();
     const nowIso = new Date().toISOString();
     const id = randomId('tk');
+    const identityMode: IdentityMode = payload.identityMode || 'anonymous';
+    const studentPublicLabel =
+      identityMode === 'public'
+        ? formatPublicStudentLabel(student.displayName, student.studentClassName)
+        : null;
+
     const ticket: SupportTicket = {
       id,
       ticketCode: `MC-TK-${Math.floor(1000 + Math.random() * 9000)}`,
       studentPseudoId: student.studentPseudoId,
+      identityMode,
+      studentPublicLabel,
       topic: payload.topic.trim(),
       priority: payload.priority,
       status: 'pending',
@@ -1426,15 +1603,45 @@ Học sinh: ${sanitizedMessage}`;
       scopeType: 'ticket',
       scopeId: id,
       senderRole: 'STUDENT',
-      senderLabel: 'Học sinh',
+      senderLabel: studentPublicLabel || 'Học sinh ẩn danh',
       plaintext: payload.message.trim()
     });
-    await notifyMainYtsAdmin({
-      kind: 'ticket',
-      code: ticket.ticketCode,
-      topic: ticket.topic,
-      priority: ticket.priority
-    });
+    await Promise.all([
+      emitPortalNotifications([
+        {
+          recipientRole: 'ADMIN',
+          recipientSpecialistId: null,
+          kind: 'ticket',
+          refId: ticket.id,
+          code: ticket.ticketCode,
+          topic: ticket.topic,
+          priority: ticket.priority,
+          identityMode,
+          studentPublicLabel,
+          title: `Phiếu hỗ trợ mới (${ticket.ticketCode})`,
+          message: `${studentPublicLabel || 'Học sinh ẩn danh'} vừa gửi phiếu · Chủ đề: ${ticket.topic}`
+        },
+        {
+          recipientRole: 'SPECIALIST',
+          recipientSpecialistId: null,
+          kind: 'ticket',
+          refId: ticket.id,
+          code: ticket.ticketCode,
+          topic: ticket.topic,
+          priority: ticket.priority,
+          identityMode,
+          studentPublicLabel,
+          title: `Phiếu hỗ trợ mới trong hàng chờ (${ticket.ticketCode})`,
+          message: `${studentPublicLabel || 'Học sinh ẩn danh'} · Chủ đề: ${ticket.topic}`
+        }
+      ]),
+      notifyMainYtsAdmin({
+        kind: 'ticket',
+        code: ticket.ticketCode,
+        topic: ticket.topic,
+        priority: ticket.priority
+      })
+    ]);
     return { ticket, reminderTriggered: false };
   },
 
@@ -1468,6 +1675,8 @@ Học sinh: ${sanitizedMessage}`;
       id: ticketId,
       ticketCode: `MC-TK-${Math.floor(1000 + Math.random() * 9000)}`,
       studentPseudoId: session.studentPseudoId,
+      identityMode: session.identityMode,
+      studentPublicLabel: session.studentPublicLabel ?? null,
       topic: session.topic,
       priority: session.priority,
       status: 'in_progress',
@@ -1514,21 +1723,38 @@ Học sinh: ${sanitizedMessage}`;
     };
     await setDoc(sesRef, updatedSession);
 
-    await addAuditLogEntry({
-      actorRole: 'SPECIALIST',
-      actorId: specialist.specialistId || 'specialist',
-      action: 'SESSION_CONVERTED_TO_TICKET',
-      targetType: 'mc_support_tickets',
-      targetId: ticketId,
-      summary: `Chuyên viên chuyển phiên ${session.sessionCode} thành phiếu ${ticket.ticketCode}.`
-    });
-    await notifyMainYtsAdmin({
-      kind: 'ticket',
-      code: ticket.ticketCode,
-      topic: ticket.topic,
-      priority: ticket.priority,
-      note: `Chuyển tiếp từ phiên ${session.sessionCode} để tiếp tục hỗ trợ ở trạng thái phiếu.`
-    });
+    await Promise.all([
+      addAuditLogEntry({
+        actorRole: 'SPECIALIST',
+        actorId: specialist.specialistId || 'specialist',
+        action: 'SESSION_CONVERTED_TO_TICKET',
+        targetType: 'mc_support_tickets',
+        targetId: ticketId,
+        summary: `Chuyên viên chuyển phiên ${session.sessionCode} thành phiếu ${ticket.ticketCode}.`
+      }),
+      emitPortalNotifications([
+        {
+          recipientRole: 'ADMIN',
+          recipientSpecialistId: null,
+          kind: 'ticket',
+          refId: ticket.id,
+          code: ticket.ticketCode,
+          topic: ticket.topic,
+          priority: ticket.priority,
+          identityMode: ticket.identityMode,
+          studentPublicLabel: ticket.studentPublicLabel,
+          title: `Phiên ${session.sessionCode} đã lưu thành phiếu ${ticket.ticketCode}`,
+          message: `Chuyên viên ${specialist.displayName} tiếp tục theo dõi ở trạng thái phiếu.`
+        }
+      ]),
+      notifyMainYtsAdmin({
+        kind: 'ticket',
+        code: ticket.ticketCode,
+        topic: ticket.topic,
+        priority: ticket.priority,
+        note: `Chuyển tiếp từ phiên ${session.sessionCode} để tiếp tục hỗ trợ ở trạng thái phiếu.`
+      })
+    ]);
 
     return { session: updatedSession, ticket };
   },
@@ -1710,7 +1936,10 @@ Học sinh: ${sanitizedMessage}`;
       scopeType: 'ticket',
       scopeId: id,
       senderRole: actor.role,
-      senderLabel: actor.role === 'SPECIALIST' ? actor.displayName : 'Học sinh',
+      senderLabel:
+        actor.role === 'SPECIALIST'
+          ? actor.displayName
+          : ticket.studentPublicLabel || 'Học sinh ẩn danh',
       plaintext: content
     });
 
@@ -2050,15 +2279,110 @@ Học sinh: ${sanitizedMessage}`;
       updatedAt: new Date().toISOString()
     };
     await setDoc(doc(db, 'mc_support_tickets', ticketId), updated);
-    await addAuditLogEntry({
-      actorRole: 'ADMIN',
-      actorId: admin.emailMasked || 'admin',
-      action: 'TICKET_ASSIGNED',
-      targetType: 'mc_support_tickets',
-      targetId: ticketId,
-      summary: `Phân công phiếu ${ticket.ticketCode} cho ${specialist.fullName}.`
+    await Promise.all([
+      addAuditLogEntry({
+        actorRole: 'ADMIN',
+        actorId: admin.emailMasked || 'admin',
+        action: 'TICKET_ASSIGNED',
+        targetType: 'mc_support_tickets',
+        targetId: ticketId,
+        summary: `Phân công phiếu ${ticket.ticketCode} cho ${specialist.fullName}.`
+      }),
+      emitPortalNotifications([
+        {
+          recipientRole: 'SPECIALIST',
+          recipientSpecialistId: specialist.id,
+          kind: 'ticket_assigned',
+          refId: updated.id,
+          code: updated.ticketCode,
+          topic: updated.topic,
+          priority: updated.priority,
+          identityMode: updated.identityMode,
+          studentPublicLabel: updated.studentPublicLabel,
+          title: `Admin đã điều phối phiếu ${updated.ticketCode} cho bạn`,
+          message: `Chủ đề: ${updated.topic} · Vui lòng mở Cổng Chuyên viên để tiếp nhận và phản hồi học sinh.`
+        }
+      ])
+    ]);
+
+    const emailPayload = buildSpecialistAssignmentEmailPayload({
+      specialistName: specialist.fullName,
+      ticketCode: updated.ticketCode,
+      topic: updated.topic,
+      priority: updated.priority,
+      portalUrl: resolveSpecialistPortalUrl()
     });
-    return { ticket: updated };
+    const emailStatus = await dispatchEmailViaGasFailover({
+      toEmail: specialist.workEmail,
+      subject: emailPayload.subject,
+      htmlBody: emailPayload.htmlBody
+    });
+
+    return {
+      ticket: updated,
+      emailStatus: {
+        sent: emailStatus.sent,
+        detail: emailStatus.detail
+      }
+    };
+  },
+
+  async listPortalNotifications(
+    role: 'ADMIN' | 'SPECIALIST'
+  ): Promise<{ notifications: PortalNotification[] }> {
+    const actor = await requirePortalSession(role === 'ADMIN' ? 'admin' : 'specialist');
+    const db = requireDb();
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'mc_notifications'), where('recipientRole', '==', role))
+      );
+      const list = snap.docs
+        .map((d) => d.data() as PortalNotification)
+        .filter((item) => {
+          if (role === 'ADMIN') return true;
+          return (
+            !item.recipientSpecialistId || item.recipientSpecialistId === actor.specialistId
+          );
+        })
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 40);
+      return { notifications: list };
+    } catch {
+      return { notifications: [] };
+    }
+  },
+
+  async markPortalNotificationRead(
+    id: string,
+    role: 'ADMIN' | 'SPECIALIST'
+  ): Promise<{ ok: true }> {
+    await requirePortalSession(role === 'ADMIN' ? 'admin' : 'specialist');
+    const db = requireDb();
+    await setDoc(doc(db, 'mc_notifications', id), { read: true }, { merge: true });
+    return { ok: true };
+  },
+
+  async markAllPortalNotificationsRead(role: 'ADMIN' | 'SPECIALIST'): Promise<{ ok: true }> {
+    const actor = await requirePortalSession(role === 'ADMIN' ? 'admin' : 'specialist');
+    const db = requireDb();
+    const snap = await getDocs(
+      query(collection(db, 'mc_notifications'), where('recipientRole', '==', role))
+    );
+    const batch = writeBatch(db);
+    let hasWrites = false;
+    snap.docs.forEach((d) => {
+      const item = d.data() as PortalNotification;
+      const matchesActor =
+        role === 'ADMIN' ||
+        !item.recipientSpecialistId ||
+        item.recipientSpecialistId === actor.specialistId;
+      if (matchesActor && !item.read) {
+        batch.set(d.ref, { read: true }, { merge: true });
+        hasWrites = true;
+      }
+    });
+    if (hasWrites) await batch.commit();
+    return { ok: true };
   },
 
   async getAdminSettings() {

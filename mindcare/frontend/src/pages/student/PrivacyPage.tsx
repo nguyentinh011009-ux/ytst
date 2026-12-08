@@ -49,14 +49,14 @@ export function PrivacyPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
       <h1 className="font-display text-2xl font-semibold text-slate-900">
-        Quyền riêng tư & cơ chế xóa dữ liệu MindCare
+        Quyền riêng tư &amp; cơ chế xóa dữ liệu
       </h1>
       <p className="mt-1 text-sm text-slate-600">
-        Thông tin minh bạch về cách MindCare bảo vệ dữ liệu tâm lý học sinh, giới hạn kỹ thuật và ngoại lệ an toàn tính mạng.
+        Thông tin minh bạch về cách {policyData?.policy.title || 'Chuyên trang Tâm lý học đường - Trường THPT Võ Thị Sáu (Bà Rịa - Vũng Tàu)'} bảo vệ dữ liệu tâm lý học sinh, giới hạn kỹ thuật và ngoại lệ an toàn tính mạng.
       </p>
 
       {policyData && (
-        <div className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
+        <div className="yts-form-card mt-6 space-y-4 p-6">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <h2 className="font-display text-base font-semibold text-slate-900">
               {policyData.policy.title}

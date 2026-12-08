@@ -620,9 +620,9 @@ function renderAdminPostsTable() {
     ? new Date(p.createdAt.seconds * 1000).toLocaleDateString('vi-VN') 
     : 'Vừa xong';
         const targetLabel = p.publishTarget === 'mindcare'
-            ? '<span style="color:#0062ff; font-weight:600;">MindCare</span>'
+            ? '<span style="color:#0062ff; font-weight:600;">Tâm lý học đường</span>'
             : (p.publishTarget === 'both'
-                ? '<span style="color:#059669; font-weight:600;">Trang chủ &amp; MindCare</span>'
+                ? '<span style="color:#059669; font-weight:600;">Trang chủ &amp; Tâm lý học đường</span>'
                 : '<span style="color:#64748b;">Trang chủ</span>');
         body.innerHTML += `
             <tr>
@@ -4328,7 +4328,7 @@ function openAdminNotiDetail(notiId) {
     } else if (noti.type === 'mindcare_alert') {
         sickActionBtn.style.display = 'inline-flex';
         sickActionBtn.style.background = '#0062ff';
-        sickActionBtn.innerHTML = '<i class="fas fa-user-md"></i> Mở Cổng Chuyên viên';
+        sickActionBtn.innerHTML = '<i class="fas fa-user-md"></i> Mở Cổng Chuyên viên Tâm lý';
         sickActionBtn.href = `../mindcare/?portal=chuyen-vien`;
         sickActionBtn.onclick = () => {
             markAdminNotiAsRead(notiId);

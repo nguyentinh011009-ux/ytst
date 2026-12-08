@@ -7,7 +7,12 @@ import {
   createSpecialistAccount,
   updateSpecialistAccountStatus
 } from '../services/specialistService.js';
-import { checkAndTriggerPendingTicketReminder } from '../services/emailReminderService.js';
+import {
+  buildSpecialistAssignmentEmail,
+  checkAndTriggerPendingTicketReminder,
+  defaultServerEmailTransport
+} from '../services/emailReminderService.js';
+import { getEnv } from '../config/env.js';
 import {
   MAX_PENDING_EMAIL_THRESHOLD,
   MIN_PENDING_EMAIL_THRESHOLD
@@ -173,7 +178,46 @@ adminRouter.patch('/tickets/:id/assign', async (req, res) => {
     createdAt: nowIso
   });
 
-  res.json({ ticket });
+  await store.addPortalNotification({
+    id: `pnoti_${crypto.randomUUID().slice(0, 12)}`,
+    recipientRole: 'SPECIALIST',
+    recipientSpecialistId: specialist.id,
+    kind: 'ticket_assigned',
+    refId: ticket.id,
+    code: ticket.ticketCode,
+    topic: ticket.topic,
+    priority: ticket.priority,
+    identityMode: ticket.identityMode,
+    studentPublicLabel: ticket.studentPublicLabel,
+    title: `Admin đã điều phối phiếu ${ticket.ticketCode} cho bạn`,
+    message: `Chủ đề: ${ticket.topic} · Vui lòng mở Cổng Chuyên viên để tiếp nhận và phản hồi học sinh.`,
+    read: false,
+    createdAt: nowIso
+  });
+
+  const emailContent = buildSpecialistAssignmentEmail({
+    specialistName: specialist.fullName,
+    ticketCode: ticket.ticketCode,
+    topic: ticket.topic,
+    priority: ticket.priority,
+    appUrl: getEnv().appUrl
+  });
+  const sendRes = await defaultServerEmailTransport({
+    toEmails: [specialist.workEmail],
+    subject: emailContent.subject,
+    text: emailContent.text,
+    html: emailContent.html
+  });
+
+  res.json({
+    ticket,
+    emailStatus: {
+      sent: sendRes.ok,
+      detail: sendRes.ok
+        ? `Đã gửi email thông báo tới ${specialist.workEmail}.`
+        : sendRes.detail
+    }
+  });
 });
 
 // Settings & consent version management
@@ -196,6 +240,17 @@ const updateSettingsSchema = z.object({
   maxReminderEmailsPerDay: z.number().int().min(1).max(50),
   aiEnabled: z.boolean(),
   aiSystemGuidance: z.string().min(10).max(2000),
+  aiTrainingDataset: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(80),
+        topic: z.string().min(2).max(160),
+        keywords: z.array(z.string().min(1).max(60)).min(1),
+        guidance: z.string().min(5).max(1200),
+        recommendedRoute: z.enum(['self_care', 'specialist', 'ticket'])
+      })
+    )
+    .optional(),
   attachmentsEnabled: z.boolean(),
   maxAttachmentSizeMb: z.number().int().min(1).max(25),
   sessionInactivityHours: z.number().int().min(1).max(168),
@@ -234,7 +289,7 @@ adminRouter.put('/settings', async (req, res) => {
     action: 'SETTINGS_UPDATED',
     targetType: 'mc_admin_settings',
     targetId: 'global',
-    summary: `Cập nhật cấu hình MindCare (ngưỡng phiếu nhắc email: ${settings.pendingThreshold}, AI: ${settings.aiEnabled ? 'bật' : 'tắt'}).`,
+    summary: `Cập nhật cấu hình hệ thống Tâm lý học đường (ngưỡng phiếu nhắc email: ${settings.pendingThreshold}, AI: ${settings.aiEnabled ? 'bật' : 'tắt'}).`,
     createdAt: nowIso
   });
 
@@ -297,4 +352,22 @@ adminRouter.get('/logs', async (_req, res) => {
     store.listNotificationLogs(50)
   ]);
   res.json({ auditLogs, notificationLogs });
+});
+
+adminRouter.get('/notifications', async (_req, res) => {
+  const store = getDataStore();
+  const notifications = await store.listPortalNotifications({ role: 'ADMIN', limit: 40 });
+  res.json({ notifications });
+});
+
+adminRouter.patch('/notifications/:id/read', async (req, res) => {
+  const store = getDataStore();
+  await store.markPortalNotificationRead(String(req.params.id));
+  res.json({ ok: true });
+});
+
+adminRouter.post('/notifications/read-all', async (_req, res) => {
+  const store = getDataStore();
+  await store.markAllPortalNotificationsRead({ role: 'ADMIN' });
+  res.json({ ok: true });
 });

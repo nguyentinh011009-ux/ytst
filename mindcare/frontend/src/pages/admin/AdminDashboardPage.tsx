@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, Users, FileText, BookOpen, Settings, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Users, FileText, Settings, ArrowRight } from 'lucide-react';
+import { PSYCHOLOGY_PORTAL_FULL_NAME } from '@shared/constants';
 import { RoleGuard } from '../../components/RoleGuard';
 import { mindCareApi } from '../../services/api';
 
@@ -34,13 +35,13 @@ function AdminDashboardInner() {
     <div>
       <div className="border-b border-slate-200 pb-5">
         <p className="text-xs font-bold tracking-wider text-[#0062ff] uppercase">
-          Cổng Quản trị YTS MindCare
+          {PSYCHOLOGY_PORTAL_FULL_NAME}
         </p>
         <h1 className="mt-1 font-display text-2xl font-extrabold text-[#1e293b] sm:text-3xl">
-          Bảng điều khiển (Chỉ Metadata)
+          Bảng điều khiển Quản trị (Chỉ Metadata)
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Quản trị chuyên viên, điều phối phiếu theo metadata và đồng bộ bài viết. Nội dung chat của học sinh luôn được bảo mật tuyệt đối.
+          Quản trị chuyên viên, điều phối phiếu kèm email thông báo và huấn luyện dữ liệu điều phối AI. Việc soạn và đồng bộ bài viết được quản lý tập trung tại mục Quản lý bài viết của hệ thống Y tế số.
         </p>
       </div>
 
@@ -97,7 +98,7 @@ function AdminDashboardInner() {
         </div>
       )}
 
-      <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
         {[
           {
             to: '/admin/specialists',
@@ -108,20 +109,14 @@ function AdminDashboardInner() {
           {
             to: '/admin/tickets',
             icon: FileText,
-            title: 'Phân công phiếu (Metadata)',
-            desc: 'Theo dõi số lượng phiếu chờ và điều phối cho chuyên viên đang hoạt động.'
-          },
-          {
-            to: '/admin/articles',
-            icon: BookOpen,
-            title: 'Bài viết đồng bộ YTS',
-            desc: 'Quản lý vị trí hiển thị (Trang chủ / MindCare / Cả hai) và bài viết 8 chủ đề.'
+            title: 'Phân công phiếu & Gửi email',
+            desc: 'Theo dõi phiếu chờ, điều phối chuyên viên và tự động gửi email thông báo.'
           },
           {
             to: '/admin/settings',
             icon: Settings,
-            title: 'Ngưỡng nhắc email (5–7) & AI',
-            desc: 'Cấu hình ngưỡng gửi email nhắc nhở, giờ hỗ trợ, hotline và điều khoản.'
+            title: 'Huấn luyện AI & Ngưỡng nhắc',
+            desc: 'Quản lý dữ liệu định hướng AI, ngưỡng nhắc 5–7 phiếu, giờ hỗ trợ và điều khoản.'
           },
           {
             to: '/admin/logs',

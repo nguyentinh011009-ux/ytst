@@ -28,6 +28,33 @@ export type ArticleStatus = 'draft' | 'published' | 'hidden';
 
 export type RiskLevel = 'none' | 'elevated' | 'critical';
 
+export type IdentityMode = 'anonymous' | 'public';
+
+export interface AITrainingEntry {
+  id: string;
+  topic: string;
+  keywords: string[];
+  guidance: string;
+  recommendedRoute: 'self_care' | 'specialist' | 'ticket';
+}
+
+export interface PortalNotification {
+  id: string;
+  recipientRole: 'ADMIN' | 'SPECIALIST';
+  recipientSpecialistId?: string | null;
+  kind: 'session' | 'ticket' | 'ticket_assigned';
+  refId: string;
+  code: string;
+  topic: string;
+  priority: TicketPriority;
+  identityMode?: IdentityMode;
+  studentPublicLabel?: string | null;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+}
+
 export interface ConsentPurposes {
   psychologicalDataProcessing: boolean;
   aiInitialSupport: boolean;
@@ -60,6 +87,7 @@ export interface AuthSessionResponse {
   mode: 'firebase' | 'preview';
   role: UserRole;
   displayName: string;
+  studentClassName?: string;
   emailMasked?: string;
   studentPseudoId?: string;
   specialistId?: string;
@@ -128,6 +156,8 @@ export interface CounselingSession {
   id: string;
   sessionCode: string;
   studentPseudoId: string;
+  identityMode?: IdentityMode;
+  studentPublicLabel?: string | null;
   specialistId: string | null;
   specialistName: string | null;
   topic: string;
@@ -150,6 +180,8 @@ export interface SupportTicket {
   id: string;
   ticketCode: string;
   studentPseudoId: string;
+  identityMode?: IdentityMode;
+  studentPublicLabel?: string | null;
   topic: string;
   priority: TicketPriority;
   status: TicketStatus;
@@ -197,6 +229,7 @@ export interface AdminSettings {
   maxReminderEmailsPerDay: number;
   aiEnabled: boolean;
   aiSystemGuidance: string;
+  aiTrainingDataset?: AITrainingEntry[];
   attachmentsEnabled: boolean;
   maxAttachmentSizeMb: number;
   sessionInactivityHours: number;
@@ -251,9 +284,12 @@ export interface AIChatTurn {
 
 export interface AIChatResponse {
   reply: string;
-  intent: 'support' | 'clarify' | 'self_care' | 'escalate_specialist' | 'emergency_safety';
+  intent: 'support' | 'clarify' | 'self_care' | 'escalate_specialist' | 'create_ticket' | 'emergency_safety';
   riskLevel: RiskLevel;
   shouldEscalate: boolean;
+  intakeSuggested?: boolean;
+  suggestedTopic?: string;
+  suggestedPriority?: TicketPriority;
   reasonCode: string;
   suggestedArticles: Array<{
     id: string;

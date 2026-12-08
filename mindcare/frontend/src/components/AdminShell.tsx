@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   Users,
   FileText,
-  BookOpen,
   Settings,
   ShieldCheck,
   LogOut,
@@ -13,16 +12,17 @@ import {
   ArrowLeft,
   Shield
 } from 'lucide-react';
+import { PSYCHOLOGY_PORTAL_FULL_NAME } from '@shared/constants';
 import { useAuth } from '../auth/AuthContext';
 import { resolveYtsRootPath } from '../config/runtime';
+import { PortalNotificationsBell } from './PortalNotificationsBell';
 import { AdminGuard } from './RoleGuard';
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Bảng điều khiển', icon: LayoutDashboard, end: true },
   { to: '/admin/specialists', label: 'Chuyên viên tâm lý', icon: Users },
   { to: '/admin/tickets', label: 'Điều phối phiếu', icon: FileText },
-  { to: '/admin/articles', label: 'Quản lý bài viết', icon: BookOpen },
-  { to: '/admin/settings', label: 'Cấu hình & Điều khoản', icon: Settings },
+  { to: '/admin/settings', label: 'Cấu hình, AI & Điều khoản', icon: Settings },
   { to: '/admin/logs', label: 'Nhật ký kiểm toán', icon: ShieldCheck }
 ];
 
@@ -38,19 +38,24 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <AdminGuard>
       <div className="min-h-screen bg-[#f1f5f9] font-sans lg:grid lg:grid-cols-[260px_1fr]">
         {/* Mobile Top Bar */}
-        <header className="yts-admin-sidebar flex items-center justify-between px-4 py-3.5 lg:hidden">
-          <div>
+        <header className="yts-admin-sidebar flex items-center justify-between gap-2 px-4 py-3.5 lg:hidden">
+          <div className="min-w-0">
             <p className="font-display text-base font-extrabold text-white">Y TẾ SỐ · ADMIN</p>
-            <p className="text-[11px] font-medium text-slate-300 uppercase">Quản trị MindCare</p>
+            <p className="truncate text-[11px] font-medium text-slate-300 uppercase">
+              Quản trị Tâm lý học đường
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileOpen((v) => !v)}
-            aria-label={mobileOpen ? 'Đóng menu admin' : 'Mở menu admin'}
-            className="rounded-lg border border-white/20 p-2 text-white"
-          >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <PortalNotificationsBell role="ADMIN" tone="dark" />
+            <button
+              type="button"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-label={mobileOpen ? 'Đóng menu admin' : 'Mở menu admin'}
+              className="rounded-lg border border-white/20 p-2 text-white"
+            >
+              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </header>
 
         {/* Sidebar synchronized with /admin/admin.html */}
@@ -81,9 +86,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            <nav aria-label="Điều hướng quản trị MindCare" className="space-y-2">
+            <nav aria-label="Điều hướng quản trị Tâm lý học đường" className="space-y-2">
               <p className="px-2 text-[11px] font-bold tracking-wider text-[#94a3b8] uppercase">
-                MindCare Tâm lý
+                Tâm lý học đường
               </p>
               {ADMIN_NAV.map((item) => (
                 <NavLink
@@ -127,7 +132,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </aside>
 
         <main className="min-w-0 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto w-full max-w-[1440px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1440px]">
+            <div className="mb-5 hidden items-center justify-between gap-4 border-b border-slate-200/80 pb-3 lg:flex">
+              <p className="text-xs font-semibold text-slate-500">
+                {PSYCHOLOGY_PORTAL_FULL_NAME} · Cổng Quản trị
+              </p>
+              <PortalNotificationsBell role="ADMIN" />
+            </div>
+            {children}
+          </div>
         </main>
       </div>
     </AdminGuard>

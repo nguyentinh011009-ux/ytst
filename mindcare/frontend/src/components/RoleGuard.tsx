@@ -72,7 +72,7 @@ export function StudentGuard({ children }: { children: React.ReactNode }) {
                 Đăng nhập tài khoản học sinh để tiếp tục
               </h1>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                YTS MindCare sử dụng chung tài khoản Google đã liên kết hồ sơ học sinh tại Phòng Y tế Trường THPT Võ Thị Sáu.
+                Chuyên trang Tâm lý học đường - Trường THPT Võ Thị Sáu (Bà Rịa - Vũng Tàu) sử dụng chung tài khoản Google đã liên kết hồ sơ học sinh tại Phòng Y tế nhà trường.
               </p>
             </div>
           </div>
@@ -201,7 +201,7 @@ export function SpecialistGuard({ children }: { children: React.ReactNode }) {
               Cổng Chuyên viên Tâm lý
             </h1>
             <p className="mt-1 text-xs font-medium tracking-wide text-slate-500 uppercase">
-              YTS MindCare · THPT Võ Thị Sáu
+              Tâm lý học đường · THPT Võ Thị Sáu (BRVT)
             </p>
           </div>
 
@@ -310,7 +310,7 @@ export function SpecialistGuard({ children }: { children: React.ReactNode }) {
             </button>
             <Link to="/" className="inline-flex items-center gap-1 hover:text-slate-800">
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Trang chủ MindCare</span>
+              <span>Chuyên trang Tâm lý</span>
             </Link>
           </div>
         </div>
@@ -385,7 +385,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
           </div>
           <h1 className="font-display text-2xl font-bold text-[#1e293b]">Xác thực Admin</h1>
           <p className="mt-1 mb-5 text-sm text-[#64748b]">
-            YTS MindCare · Hệ thống Y Tế Số THPT Võ Thị Sáu
+            Chuyên trang Tâm lý học đường · THPT Võ Thị Sáu (BRVT)
           </p>
 
           {authError && (

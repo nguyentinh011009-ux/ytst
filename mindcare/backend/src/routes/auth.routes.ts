@@ -53,8 +53,8 @@ authRouter.post('/preview-login', async (req, res) => {
     const token = issuePreviewToken({
       uid: 'preview-admin-1',
       role: 'ADMIN',
-      displayName: 'Quản trị viên MindCare (Mẫu)',
-      email: 'admin.demo@vts-mindcare.local'
+      displayName: 'Quản trị viên Tâm lý học đường (Mẫu)',
+      email: 'admin.demo@vts-psych.local'
     });
     return res.json({ token });
   }
@@ -190,7 +190,8 @@ authRouter.post('/consent', verifyAuthBridge, requireRole('STUDENT'), async (req
   const parsed = consentSubmitSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
-      error: 'Bạn cần xác nhận đồng ý mục đích xử lý dữ liệu tâm lý tạm thời để sử dụng MindCare.'
+      error:
+        'Bạn cần xác nhận đồng ý mục đích xử lý dữ liệu tâm lý tạm thời để sử dụng Chuyên trang Tâm lý học đường.'
     });
   }
 

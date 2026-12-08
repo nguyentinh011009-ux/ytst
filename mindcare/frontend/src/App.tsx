@@ -27,7 +27,6 @@ import { SpecialistProfilePage } from './pages/specialist/SpecialistProfilePage'
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminSpecialistsPage } from './pages/admin/AdminSpecialistsPage';
 import { AdminTicketsPage } from './pages/admin/AdminTicketsPage';
-import { AdminArticlesPage } from './pages/admin/AdminArticlesPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminLogsPage } from './pages/admin/AdminLogsPage';
 
@@ -85,14 +84,7 @@ function MindCareRoutes() {
             </AdminShell>
           }
         />
-        <Route
-          path="/admin/articles"
-          element={
-            <AdminShell>
-              <AdminArticlesPage />
-            </AdminShell>
-          }
-        />
+        <Route path="/admin/articles" element={<Navigate to="/admin" replace />} />
         <Route
           path="/admin/settings"
           element={

@@ -75,8 +75,14 @@ export const SUPPORT_TOPICS = [
   'Mối quan hệ bạn bè / lớp học',
   'Gia đình & giao tiếp với người thân',
   'Định hướng bản thân & thích nghi',
-  'Cần trao đổi riêng với chuyên viên'
+  'Vấn đề cần chuyên viên hỗ trợ chuyên sâu'
 ];
+
+export const PSYCHOLOGY_PORTAL_FULL_NAME =
+  'Chuyên trang Tâm lý học đường - Trường THPT Võ Thị Sáu (Bà Rịa - Vũng Tàu)';
+
+export const PSYCHOLOGY_PORTAL_SHORT_NAME =
+  'Tâm lý học đường · THPT Võ Thị Sáu';
 
 export const DEFAULT_CONSENT_VERSION = '2026.1';
 

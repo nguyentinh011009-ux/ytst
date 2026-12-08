@@ -12,7 +12,9 @@ import type {
   Category,
   ConsentVersion,
   CounselingSession,
+  IdentityMode,
   NotificationLog,
+  PortalNotification,
   PurgeStatus,
   SessionMessage,
   Specialist,
@@ -340,6 +342,7 @@ export const mindCareApi = {
     topic: string;
     priority: TicketPriority;
     source?: 'direct' | 'ai_escalation' | 'emergency_escalation';
+    identityMode?: IdentityMode;
     initialNote?: string;
   }) => {
     const { mode } = await resolveTransport();
@@ -430,7 +433,12 @@ export const mindCareApi = {
   },
 
   // Support Tickets
-  createTicket: async (payload: { topic: string; priority: TicketPriority; message: string }) => {
+  createTicket: async (payload: {
+    topic: string;
+    priority: TicketPriority;
+    identityMode?: IdentityMode;
+    message: string;
+  }) => {
     const { mode } = await resolveTransport();
     if (mode === 'backend_api') {
       return request<{ ticket: SupportTicket; reminderTriggered: boolean }>('/counseling/tickets', {
@@ -676,10 +684,13 @@ export const mindCareApi = {
   assignAdminTicket: async (ticketId: string, specialistId: string) => {
     const { mode } = await resolveTransport();
     if (mode === 'backend_api') {
-      return request<{ ticket: SupportTicket }>(
-        `/admin/tickets/${encodeURIComponent(ticketId)}/assign`,
-        { method: 'PATCH', body: { specialistId } }
-      );
+      return request<{
+        ticket: SupportTicket;
+        emailStatus?: { sent: boolean; detail: string };
+      }>(`/admin/tickets/${encodeURIComponent(ticketId)}/assign`, {
+        method: 'PATCH',
+        body: { specialistId }
+      });
     }
     return firestoreDirect.assignAdminTicket(ticketId, specialistId);
   },
@@ -741,5 +752,36 @@ export const mindCareApi = {
       return request<{ auditLogs: AuditLog[]; notificationLogs: NotificationLog[] }>('/admin/logs');
     }
     return firestoreDirect.getAdminLogs();
+  },
+
+  listPortalNotifications: async (role: 'ADMIN' | 'SPECIALIST') => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      const prefix = role === 'ADMIN' ? '/admin' : '/specialist';
+      return request<{ notifications: PortalNotification[] }>(`${prefix}/notifications`);
+    }
+    return firestoreDirect.listPortalNotifications(role);
+  },
+
+  markPortalNotificationRead: async (id: string, role: 'ADMIN' | 'SPECIALIST') => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      const prefix = role === 'ADMIN' ? '/admin' : '/specialist';
+      return request<{ ok: true }>(`${prefix}/notifications/${encodeURIComponent(id)}/read`, {
+        method: 'PATCH'
+      });
+    }
+    return firestoreDirect.markPortalNotificationRead(id, role);
+  },
+
+  markAllPortalNotificationsRead: async (role: 'ADMIN' | 'SPECIALIST') => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      const prefix = role === 'ADMIN' ? '/admin' : '/specialist';
+      return request<{ ok: true }>(`${prefix}/notifications/read-all`, {
+        method: 'POST'
+      });
+    }
+    return firestoreDirect.markAllPortalNotificationsRead(role);
   }
 };

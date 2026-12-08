@@ -63,6 +63,7 @@ const createSessionSchema = z.object({
   topic: z.string().min(3).max(160),
   priority: z.enum(['normal', 'priority', 'urgent']).default('normal'),
   source: z.enum(['direct', 'ai_escalation', 'emergency_escalation']).default('direct'),
+  identityMode: z.enum(['anonymous', 'public']).default('anonymous'),
   initialNote: z.string().max(1500).optional()
 });
 
@@ -99,11 +100,16 @@ counselingRouter.post(
     const nowIso = new Date().toISOString();
     const id = `ses_${crypto.randomUUID().slice(0, 12)}`;
     const sessionCode = `MC-S-${crypto.randomInt(100000, 999999)}`;
+    const identityMode = parsed.data.identityMode || 'anonymous';
+    const studentPublicLabel =
+      identityMode === 'public' ? actor.displayName || 'Học sinh' : null;
 
     const session: CounselingSession = {
       id,
       sessionCode,
       studentPseudoId: actor.studentPseudoId!,
+      identityMode,
+      studentPublicLabel,
       specialistId: null,
       specialistName: null,
       topic: parsed.data.topic.trim(),
@@ -129,10 +135,45 @@ counselingRouter.post(
         scopeType: 'session',
         scopeId: session.id,
         senderRole: 'STUDENT',
-        senderLabel: 'Học sinh',
+        senderLabel: studentPublicLabel || 'Học sinh ẩn danh',
         plaintext: parsed.data.initialNote.trim()
       });
     }
+
+    await Promise.all([
+      store.addPortalNotification({
+        id: `pnoti_${crypto.randomUUID().slice(0, 12)}`,
+        recipientRole: 'ADMIN',
+        recipientSpecialistId: null,
+        kind: 'session',
+        refId: session.id,
+        code: session.sessionCode,
+        topic: session.topic,
+        priority: session.priority,
+        identityMode,
+        studentPublicLabel,
+        title: `Yêu cầu trò chuyện 1-1 mới (${session.sessionCode})`,
+        message: `${studentPublicLabel || 'Học sinh ẩn danh'} vừa được AI điều phối kết nối chuyên viên · Chủ đề: ${session.topic}`,
+        read: false,
+        createdAt: nowIso
+      }),
+      store.addPortalNotification({
+        id: `pnoti_${crypto.randomUUID().slice(0, 12)}`,
+        recipientRole: 'SPECIALIST',
+        recipientSpecialistId: null,
+        kind: 'session',
+        refId: session.id,
+        code: session.sessionCode,
+        topic: session.topic,
+        priority: session.priority,
+        identityMode,
+        studentPublicLabel,
+        title: `Có phiên 1-1 đang chờ tiếp nhận (${session.sessionCode})`,
+        message: `${studentPublicLabel || 'Học sinh ẩn danh'} · Chủ đề: ${session.topic}`,
+        read: false,
+        createdAt: nowIso
+      })
+    ]);
 
     res.status(201).json({ session, onlineSpecialistsCount: onlineCount });
   }
@@ -346,6 +387,7 @@ counselingRouter.post('/sessions/:id/end', verifyAuthBridge, async (req, res) =>
 const createTicketSchema = z.object({
   topic: z.string().min(3).max(160),
   priority: z.enum(['normal', 'priority', 'urgent']).default('normal'),
+  identityMode: z.enum(['anonymous', 'public']).default('anonymous'),
   message: z.string().min(5).max(3000)
 });
 
@@ -366,11 +408,16 @@ counselingRouter.post(
     const nowIso = new Date().toISOString();
     const id = `tk_${crypto.randomUUID().slice(0, 12)}`;
     const ticketCode = `MC-${crypto.randomInt(100000, 999999)}`;
+    const identityMode = parsed.data.identityMode || 'anonymous';
+    const studentPublicLabel =
+      identityMode === 'public' ? actor.displayName || 'Học sinh' : null;
 
     const ticket: SupportTicket = {
       id,
       ticketCode,
       studentPseudoId: actor.studentPseudoId!,
+      identityMode,
+      studentPublicLabel,
       topic: parsed.data.topic.trim(),
       priority: parsed.data.priority,
       status: 'pending',
@@ -393,11 +440,45 @@ counselingRouter.post(
       scopeType: 'ticket',
       scopeId: ticket.id,
       senderRole: 'STUDENT',
-      senderLabel: 'Học sinh',
+      senderLabel: studentPublicLabel || 'Học sinh ẩn danh',
       plaintext: parsed.data.message.trim()
     });
 
-    // Backend check: if pending count reaches configurable threshold (5-7), trigger random specialist reminder email
+    await Promise.all([
+      store.addPortalNotification({
+        id: `pnoti_${crypto.randomUUID().slice(0, 12)}`,
+        recipientRole: 'ADMIN',
+        recipientSpecialistId: null,
+        kind: 'ticket',
+        refId: ticket.id,
+        code: ticket.ticketCode,
+        topic: ticket.topic,
+        priority: ticket.priority,
+        identityMode,
+        studentPublicLabel,
+        title: `Phiếu hỗ trợ mới (${ticket.ticketCode})`,
+        message: `${studentPublicLabel || 'Học sinh ẩn danh'} vừa gửi phiếu · Chủ đề: ${ticket.topic}`,
+        read: false,
+        createdAt: nowIso
+      }),
+      store.addPortalNotification({
+        id: `pnoti_${crypto.randomUUID().slice(0, 12)}`,
+        recipientRole: 'SPECIALIST',
+        recipientSpecialistId: null,
+        kind: 'ticket',
+        refId: ticket.id,
+        code: ticket.ticketCode,
+        topic: ticket.topic,
+        priority: ticket.priority,
+        identityMode,
+        studentPublicLabel,
+        title: `Phiếu hỗ trợ mới trong hàng chờ (${ticket.ticketCode})`,
+        message: `${studentPublicLabel || 'Học sinh ẩn danh'} · Chủ đề: ${ticket.topic}`,
+        read: false,
+        createdAt: nowIso
+      })
+    ]);
+
     const reminderLog = await checkAndTriggerPendingTicketReminder(store);
 
     res.status(201).json({

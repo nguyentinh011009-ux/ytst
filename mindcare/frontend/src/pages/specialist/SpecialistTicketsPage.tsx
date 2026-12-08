@@ -232,10 +232,17 @@ function SpecialistTicketsInner() {
                 <p className="mt-1.5 font-display text-sm font-bold text-slate-900">
                   {tk.topic}
                 </p>
-                <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500">
                   <PriorityText priority={tk.priority} />
-                  <span>{tk.assignedSpecialistName || 'Chưa có người nhận'}</span>
+                  <span>
+                    {tk.identityMode === 'public' && tk.studentPublicLabel
+                      ? tk.studentPublicLabel
+                      : 'Học sinh ẩn danh'}
+                  </span>
                 </div>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Phụ trách: {tk.assignedSpecialistName || 'Chưa có người nhận'}
+                </p>
               </button>
             ))
           )}
@@ -248,7 +255,10 @@ function SpecialistTicketsInner() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
                   <p className="font-mono text-xs text-slate-500 tabular-nums">
-                    {selectedTicket.ticketCode} · Mã ẩn danh {selectedTicket.studentPseudoId}
+                    {selectedTicket.ticketCode} ·{' '}
+                    {selectedTicket.identityMode === 'public' && selectedTicket.studentPublicLabel
+                      ? `Công khai: ${selectedTicket.studentPublicLabel}`
+                      : `Ẩn danh (${selectedTicket.studentPseudoId})`}
                   </p>
                   <h2 className="mt-1 font-display text-xl font-bold text-slate-900">
                     {selectedTicket.topic}

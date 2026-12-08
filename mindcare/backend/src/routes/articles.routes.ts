@@ -109,7 +109,7 @@ articlesRouter.post('/', verifyAuthBridge, requireRole('ADMIN'), async (req, res
     coverVariant: parsed.data.coverVariant,
     references: parsed.data.references.map((r) => r.trim()),
     disclaimer: parsed.data.disclaimer.trim(),
-    authorDisplay: 'Ban Biên tập YTS MindCare',
+    authorDisplay: 'Ban Biên tập Tâm lý học đường · THPT Võ Thị Sáu',
     createdAt: existing?.createdAt || nowIso,
     updatedAt: nowIso
   };

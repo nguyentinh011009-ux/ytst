@@ -63,9 +63,9 @@ export async function createSpecialistAccount(params: {
 
     const mailResult = await defaultServerEmailTransport({
       toEmails: [email],
-      subject: '[YTS MindCare] Mời kích hoạt tài khoản Chuyên viên tư vấn',
-      text: `Xin chào ${params.fullName},\n\nTài khoản chuyên viên YTS MindCare của bạn đã được tạo. Vui lòng thiết lập mật khẩu cá nhân tại liên kết sau:\n${setupLink}\n\nQuản trị viên không biết và không lưu mật khẩu của bạn.`,
-      html: `<p>Xin chào <strong>${params.fullName}</strong>,</p><p>Tài khoản chuyên viên YTS MindCare của bạn đã được tạo. Vui lòng nhấn vào liên kết sau để tự thiết lập mật khẩu cá nhân:</p><p><a href="${setupLink}">Thiết lập mật khẩu MindCare</a></p><p>Quản trị viên không biết và không lưu mật khẩu của bạn.</p>`
+      subject: '[Tâm lý học đường · THPT Võ Thị Sáu] Mời kích hoạt tài khoản Chuyên viên tư vấn',
+      text: `Xin chào ${params.fullName},\n\nTài khoản chuyên viên Chuyên trang Tâm lý học đường - Trường THPT Võ Thị Sáu (Bà Rịa - Vũng Tàu) của bạn đã được tạo. Vui lòng thiết lập mật khẩu cá nhân tại liên kết sau:\n${setupLink}\n\nQuản trị viên không biết và không lưu mật khẩu của bạn.`,
+      html: `<p>Xin chào <strong>${params.fullName}</strong>,</p><p>Tài khoản chuyên viên Chuyên trang Tâm lý học đường - Trường THPT Võ Thị Sáu (Bà Rịa - Vũng Tàu) của bạn đã được tạo. Vui lòng nhấn vào liên kết sau để tự thiết lập mật khẩu cá nhân:</p><p><a href="${setupLink}">Thiết lập mật khẩu Chuyên viên Tâm lý</a></p><p>Quản trị viên không biết và không lưu mật khẩu của bạn.</p>`
     });
 
     if (mailResult.ok) {
