@@ -62,12 +62,18 @@ import {
 import {
   computeClientStudentPseudoId,
   decryptClientMessage,
+  decryptYtsField,
   encryptClientMessage,
+  ensureYtsMasterKey,
   evaluateClientSafety,
   generateClientSessionKey,
   maskEmail,
   stripDirectStudentPII
 } from './firestoreCrypto';
+import {
+  detectStudentHandoffIntent,
+  parseAiTriageDirective
+} from '../utils/aiSupportFlow';
 
 export type PortalKind = 'student' | 'specialist' | 'admin';
 
@@ -337,7 +343,9 @@ async function ensureSeeded(): Promise<void> {
 }
 
 async function findStudentByEmail(
-  email: string
+  email: string,
+  getIdToken?: () => Promise<string | null>,
+  fallbackDisplayName?: string | null
 ): Promise<{ id: string; displayName: string; className?: string } | null> {
   const db = requireDb();
   const candidates = Array.from(new Set([email.trim(), email.trim().toLowerCase()])).filter(Boolean);
@@ -354,10 +362,24 @@ async function findStudentByEmail(
         class?: string;
         lop?: string;
       };
+      const rawName = (data.fullName || data.name || '').trim();
+      const rawClass = (data.className || data.class || data.lop || '').trim();
+      const needsKey =
+        rawName.startsWith('U2FsdGVkX1') || rawClass.startsWith('U2FsdGVkX1');
+      const masterKey = needsKey ? await ensureYtsMasterKey(getIdToken) : null;
+
+      const safeFallbackName =
+        fallbackDisplayName && !fallbackDisplayName.trim().startsWith('U2FsdGVkX1')
+          ? fallbackDisplayName.trim()
+          : 'Học sinh THPT Võ Thị Sáu';
+
+      const displayName = decryptYtsField(rawName, masterKey, safeFallbackName);
+      const className = decryptYtsField(rawClass, masterKey, '');
+
       return {
         id: docSnap.id,
-        displayName: data.fullName || data.name || 'Học sinh Y tế số',
-        className: (data.className || data.class || data.lop || '').trim() || undefined
+        displayName,
+        className: className || undefined
       };
     }
   }
@@ -770,8 +792,10 @@ export const firestoreDirect = {
       };
     }
 
-    // Student portal strictly verifies yt_students linkedEmail
-    const student = email ? await findStudentByEmail(email) : null;
+    // Student portal strictly verifies yt_students linkedEmail and decrypts U2FsdGVkX1 fields
+    const student = email
+      ? await findStudentByEmail(email, () => user.getIdToken(true), user.displayName)
+      : null;
     if (!student) {
       throw new DirectPortalAuthError(
         `Email Google (${email || 'không xác định'}) chưa được liên kết với hồ sơ học sinh Y tế số THPT Võ Thị Sáu.`,
@@ -1174,9 +1198,16 @@ export const firestoreDirect = {
     const fullPrompt = `Bạn là trợ lý lắng nghe và điều phối tâm lý học đường ban đầu của ${PSYCHOLOGY_PORTAL_FULL_NAME}.
 Nguyên tắc:
 - Không chẩn đoán bệnh tâm thần, không kê đơn thuốc, không phán xét.
-- Lắng nghe và đánh giá mức độ/nhu cầu của học sinh để điều phối phù hợp (tự chăm sóc, kết nối chuyên viên 1-1, hoặc lập phiếu hỗ trợ từng bước).
-- Trả lời tiếng Việt ấm áp, bình tĩnh, ngắn gọn (3-5 câu), xưng "mình" và "bạn".
-- Chỉ trả về nội dung trả lời tự nhiên bằng tiếng Việt, KHÔNG chèn JSON hay ký tự code.
+- Lắng nghe và đánh giá mức độ/nhu cầu của học sinh để điều phối rõ ràng 1 trong 3 hướng:
+  1) STAY_AI: Tiếp tục tư vấn, lắng nghe & hướng dẫn tự chăm sóc bằng AI. TUYỆT ĐỐI KHÔNG nói "hệ thống đang hoàn tất bước chuyển tiếp" hay "đợi vào phòng 1-1" nếu chọn STAY_AI.
+  2) ESCALATE_SPECIALIST: Cần kết nối chuyên viên tâm lý 1-1 ngay (khi vấn đề nghiêm trọng, căng thẳng/lo âu nặng kéo dài, cô lập/bạo lực, khủng hoảng gia đình, hoặc học sinh muốn/hỏi kết nối chuyên viên). Viết 1-2 câu ngắn xác nhận sẽ chuyển ngay sang bước kết nối chuyên viên của hệ thống.
+  3) CREATE_TICKET: Nên chuyển sang lập Phiếu hỗ trợ từng bước (khi phù hợp gửi phiếu theo dõi hoặc học sinh muốn lập phiếu).
+- Trả lời tiếng Việt ấm áp, bình tĩnh, ngắn gọn (2-4 câu), xưng "mình" và "bạn". KHÔNG chèn JSON hay code.
+- BẮT BUỘC dòng cuối cùng chỉ ghi ĐÚNG 1 thẻ điều phối theo mẫu (hệ thống sẽ tách thẻ này để chạy kịch bản kết nối ngay):
+  [TRIAGE:STAY_AI]
+  hoặc [TRIAGE:ESCALATE_SPECIALIST|TOPIC=<tên chủ đề chuẩn>|PRIORITY=<normal|priority|urgent>]
+  hoặc [TRIAGE:CREATE_TICKET|TOPIC=<tên chủ đề chuẩn>|PRIORITY=<normal|priority|urgent>]
+- Danh sách chủ đề chuẩn: ${SUPPORT_TOPICS.join(' | ')}
 - Hướng dẫn quản trị viên: ${settings.aiSystemGuidance}
 - Dữ liệu huấn luyện điều phối tình huống học đường:
 ${trainingHints}
@@ -1202,15 +1233,18 @@ Học sinh: ${sanitizedMessage}`;
       choices?: Array<{ message?: { content?: string } }>;
       reply?: string;
     };
-    const replyText =
+    const rawReplyText =
       raw?.candidates?.[0]?.content?.parts?.[0]?.text ||
       raw?.choices?.[0]?.message?.content ||
       raw?.reply ||
       '';
 
-    if (!replyText.trim()) {
+    if (!rawReplyText.trim()) {
       throw new Error('Không nhận được phản hồi hợp lệ từ AI. Vui lòng thử gửi phiếu hỗ trợ.');
     }
+
+    const parsedTriage = parseAiTriageDirective(rawReplyText);
+    const studentHandoffIntent = detectStudentHandoffIntent(message, history);
 
     const suggestedArticles = articles
       .filter(
@@ -1226,27 +1260,32 @@ Học sinh: ${sanitizedMessage}`;
     const routeRecommend = matchedTraining?.recommendedRoute || 'self_care';
     const shouldEscalate =
       safety.shouldEscalate ||
+      safety.riskLevel === 'elevated' ||
       routeRecommend === 'specialist' ||
-      safety.riskLevel === 'elevated';
+      parsedTriage.action === 'escalate_specialist' ||
+      studentHandoffIntent.wantsSpecialist;
     const intakeSuggested =
-      routeRecommend === 'ticket' ||
-      lowerMsg.includes('tạo phiếu') ||
-      lowerMsg.includes('gửi phiếu');
+      !shouldEscalate &&
+      (routeRecommend === 'ticket' ||
+        parsedTriage.action === 'create_ticket' ||
+        studentHandoffIntent.wantsTicket ||
+        lowerMsg.includes('tạo phiếu') ||
+        lowerMsg.includes('gửi phiếu'));
 
     const suggestedTopic =
-      matchedTraining && SUPPORT_TOPICS.includes(matchedTraining.topic)
+      parsedTriage.suggestedTopic ||
+      (matchedTraining && SUPPORT_TOPICS.includes(matchedTraining.topic)
         ? matchedTraining.topic
-        : SUPPORT_TOPICS[0];
+        : SUPPORT_TOPICS[0]);
 
     const suggestedPriority: TicketPriority =
-      safety.riskLevel === 'elevated'
+      parsedTriage.suggestedPriority ||
+      (safety.riskLevel === 'elevated' || matchedTraining?.recommendedRoute === 'specialist'
         ? 'priority'
-        : matchedTraining?.recommendedRoute === 'specialist'
-          ? 'priority'
-          : 'normal';
+        : 'normal');
 
     return {
-      reply: replyText.trim(),
+      reply: parsedTriage.cleanReply,
       intent: shouldEscalate
         ? 'escalate_specialist'
         : intakeSuggested

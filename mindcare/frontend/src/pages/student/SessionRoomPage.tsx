@@ -8,7 +8,9 @@ import {
   CheckCircle2,
   FilePlus2,
   Trash2,
-  ArrowRight
+  ArrowRight,
+  Loader2,
+  Radio
 } from 'lucide-react';
 import { SpecialistGuard, StudentGuard } from '../../components/RoleGuard';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -39,6 +41,7 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
   const [rating, setRating] = useState(5);
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+  const [waitSeconds, setWaitSeconds] = useState(0);
 
   const loadRoom = useCallback(async () => {
     try {
@@ -64,6 +67,23 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
     }, 3000);
     return () => window.clearInterval(timer);
   }, [session, loadRoom]);
+
+  useEffect(() => {
+    if (!session || session.status !== 'waiting_specialist' || session.isLocked) {
+      return;
+    }
+    const updateElapsed = () => {
+      const createdMs = Date.parse(session.createdAt);
+      if (Number.isFinite(createdMs)) {
+        setWaitSeconds(Math.max(0, Math.floor((Date.now() - createdMs) / 1000)));
+      } else {
+        setWaitSeconds((prev) => prev + 1);
+      }
+    };
+    updateElapsed();
+    const ticker = window.setInterval(updateElapsed, 1000);
+    return () => window.clearInterval(ticker);
+  }, [session]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -235,9 +255,59 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
         <p className="mt-1 text-xs text-slate-600">
           {session.specialistName
             ? `Chuyên viên phụ trách: ${session.specialistName}`
-            : 'Đang chờ chuyên viên tiếp nhận... Bạn vẫn có thể để lại lời nhắn hoặc quay lại Trung tâm hỗ trợ.'}
+            : 'Yêu cầu kết nối đã được chuyển tới hàng chờ chuyên viên đang trực.'}
         </p>
       </div>
+
+      {/* Live Waiting / Connected Status Bar inside 1-1 Session */}
+      {!isPurged && !isConverted && (
+        <div
+          data-testid="session-connection-bar"
+          className={`mt-4 rounded-2xl border px-5 py-3.5 ${
+            session.status === 'waiting_specialist'
+              ? 'border-blue-200 bg-blue-50/95 text-[#1e3a8a]'
+              : 'border-emerald-200 bg-emerald-50/95 text-emerald-950'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-semibold">
+            <div className="flex items-center gap-2.5">
+              {session.status === 'waiting_specialist' ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#0062ff]" />
+              ) : (
+                <Radio className="h-4 w-4 shrink-0 animate-pulse text-emerald-600" />
+              )}
+              <span>
+                {session.status === 'waiting_specialist'
+                  ? 'Đang chờ chuyên viên tâm lý vào phòng trò chuyện 1-1 · Tự động đồng bộ mỗi 3 giây'
+                  : `Đã kết nối trực tiếp với ${session.specialistName || 'chuyên viên tư vấn'}`}
+              </span>
+            </div>
+
+            {session.status === 'waiting_specialist' && (
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-mono text-[11px] text-blue-800 tabular-nums">
+                  Đã chờ: {String(Math.floor(waitSeconds / 60)).padStart(2, '0')}:
+                  {String(waitSeconds % 60).padStart(2, '0')}
+                </span>
+                {portal === 'student' && (
+                  <Link
+                    to="/support/chat?intake=ticket"
+                    className="font-bold text-[#0062ff] underline hover:text-blue-900"
+                  >
+                    Chuyển sang lập Phiếu hỗ trợ
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+
+          {session.status === 'waiting_specialist' && (
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-200/80">
+              <div className="h-full w-2/3 animate-pulse rounded-full bg-[#0062ff]" />
+            </div>
+          )}
+        </div>
+      )}
 
       {error && (
         <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-800">

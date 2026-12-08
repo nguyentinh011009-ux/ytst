@@ -1,4 +1,93 @@
+import CryptoJS from 'crypto-js';
 import type { AIChatTurn, RiskLevel } from '@shared/types';
+
+const VTS_MASTER_KEY_STORAGE = 'vts_master_crypto_key';
+const VTS_GET_KEY_URL = 'https://vts-health-ai.yte-thptvothisaubrvt.workers.dev/get-key';
+
+let cachedMasterKeyPromise: Promise<string | null> | null = null;
+
+function getStoredYtsMasterKey(): string {
+  try {
+    return (
+      localStorage.getItem(VTS_MASTER_KEY_STORAGE) ||
+      sessionStorage.getItem(VTS_MASTER_KEY_STORAGE) ||
+      ''
+    );
+  } catch {
+    return '';
+  }
+}
+
+function storeYtsMasterKey(key: string): void {
+  if (!key) return;
+  try {
+    localStorage.setItem(VTS_MASTER_KEY_STORAGE, key);
+    sessionStorage.setItem(VTS_MASTER_KEY_STORAGE, key);
+  } catch {
+    // Ignore storage quota errors in restricted frames
+  }
+}
+
+export async function ensureYtsMasterKey(
+  getIdToken?: () => Promise<string | null>
+): Promise<string | null> {
+  const existing = getStoredYtsMasterKey();
+  if (existing) return existing;
+  if (!getIdToken) return null;
+
+  if (!cachedMasterKeyPromise) {
+    cachedMasterKeyPromise = (async () => {
+      try {
+        const token = await getIdToken();
+        if (!token) return null;
+        const res = await fetch(VTS_GET_KEY_URL, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        });
+        if (!res.ok) return null;
+        const data = (await res.json()) as { key?: string };
+        if (data?.key && typeof data.key === 'string') {
+          storeYtsMasterKey(data.key);
+          return data.key;
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        cachedMasterKeyPromise = null;
+      }
+    })();
+  }
+  return cachedMasterKeyPromise;
+}
+
+export function decryptYtsField(
+  rawValue: string | undefined | null,
+  masterKey: string | null,
+  fallback = ''
+): string {
+  if (!rawValue || typeof rawValue !== 'string') return fallback;
+  const trimmed = rawValue.trim();
+  if (!trimmed) return fallback;
+  if (!trimmed.startsWith('U2FsdGVkX1')) return trimmed;
+
+  const keyToUse = masterKey || getStoredYtsMasterKey();
+  if (!keyToUse) return fallback;
+
+  try {
+    const bytes = CryptoJS.AES.decrypt(trimmed, keyToUse);
+    const decoded = bytes.toString(CryptoJS.enc.Utf8).trim();
+    if (!decoded || decoded.startsWith('U2FsdGVkX1')) {
+      return fallback;
+    }
+    return decoded;
+  } catch {
+    return fallback;
+  }
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';

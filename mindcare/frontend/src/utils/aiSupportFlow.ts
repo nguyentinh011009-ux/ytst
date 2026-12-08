@@ -37,55 +37,224 @@ export interface TicketIntakeState {
   }>;
 }
 
+export interface ParsedAiTriageDirective {
+  cleanReply: string;
+  action: 'stay_ai' | 'escalate_specialist' | 'create_ticket';
+  suggestedTopic?: string;
+  suggestedPriority?: TicketPriority;
+  explicitTagFound: boolean;
+}
+
+function stripAccentsLower(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+export function stripEncryptedPlaceholder(value?: string | null): string {
+  const trimmed = (value || '').trim();
+  if (!trimmed || trimmed.startsWith('U2FsdGVkX1')) return '';
+  return trimmed;
+}
+
 export function formatStudentPublicLabel(displayName: string, className?: string): string {
-  const cleanName = displayName.trim() || 'Học sinh Y tế số';
-  const cleanClass = (className || '').trim();
+  const cleanName = stripEncryptedPlaceholder(displayName) || 'Học sinh THPT Võ Thị Sáu';
+  const cleanClass = stripEncryptedPlaceholder(className);
   return cleanClass ? `${cleanName} (${cleanClass})` : cleanName;
 }
 
-export function detectStudentHandoffIntent(message: string): {
+const WORKER_MODEL_FOOTER_REGEX =
+  /\n*\s*\*?\(Phản hồi bởi\s+Google\s+Gemini[^)]*\)\*?\s*$/gi;
+
+const TRIAGE_TAG_REGEX =
+  /\[TRIAGE:(STAY_AI|ESCALATE_SPECIALIST|CREATE_TICKET)(?:\|TOPIC=([^|\]]+))?(?:\|PRIORITY=(normal|priority|urgent))?\]/gi;
+
+const SEMANTIC_SPECIALIST_HANDOFF_PATTERNS = [
+  /hoan tat nhung buoc chuyen tiep/,
+  /chuyen tiep[^.\n]{0,40}chuyen vien/,
+  /chuyen cuoc tro chuyen[^.\n]{0,40}chuyen vien/,
+  /ket noi[^.\n]{0,40}(voi|toi|sang)\s+chuyen vien/,
+  /vao phong tro chuyen 1-1/,
+  /vao phong tu van 1-1/,
+  /se chuyen ban (sang|qua|toi) chuyen vien/,
+  /he thong dang[^.\n]{0,40}(chuyen|ket noi|dieu phoi)[^.\n]{0,40}chuyen vien/
+];
+
+const SEMANTIC_TICKET_HANDOFF_PATTERNS = [
+  /chuyen sang (tao|lap) phieu ho tro/,
+  /bat dau (tao|lap) phieu ho tro/,
+  /se (tao|lap) phieu ho tro giup ban/
+];
+
+function matchStandardTopic(rawTopic?: string): string | undefined {
+  if (!rawTopic) return undefined;
+  const trimmed = rawTopic.trim();
+  if (!trimmed) return undefined;
+  const exact = SUPPORT_TOPICS.find((t) => t.toLowerCase() === trimmed.toLowerCase());
+  if (exact) return exact;
+  const norm = stripAccentsLower(trimmed);
+  return SUPPORT_TOPICS.find((t) => stripAccentsLower(t).includes(norm) || norm.includes(stripAccentsLower(t)));
+}
+
+export function parseAiTriageDirective(rawReply: string): ParsedAiTriageDirective {
+  const withoutFooter = rawReply.replace(WORKER_MODEL_FOOTER_REGEX, '').trim();
+
+  let explicitAction: ParsedAiTriageDirective['action'] | null = null;
+  let suggestedTopic: string | undefined;
+  let suggestedPriority: TicketPriority | undefined;
+  let explicitTagFound = false;
+
+  const cleanReply = withoutFooter
+    .replace(TRIAGE_TAG_REGEX, (_full, actionRaw: string, topicRaw?: string, priorityRaw?: string) => {
+      explicitTagFound = true;
+      const upper = actionRaw.toUpperCase();
+      if (upper === 'ESCALATE_SPECIALIST') explicitAction = 'escalate_specialist';
+      else if (upper === 'CREATE_TICKET') explicitAction = 'create_ticket';
+      else explicitAction = 'stay_ai';
+
+      const matchedTopic = matchStandardTopic(topicRaw);
+      if (matchedTopic) suggestedTopic = matchedTopic;
+      if (priorityRaw === 'normal' || priorityRaw === 'priority' || priorityRaw === 'urgent') {
+        suggestedPriority = priorityRaw;
+      }
+      return '';
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  const normReply = stripAccentsLower(cleanReply);
+  const proseIndicatesSpecialist = SEMANTIC_SPECIALIST_HANDOFF_PATTERNS.some((p) => p.test(normReply));
+  const proseIndicatesTicket = SEMANTIC_TICKET_HANDOFF_PATTERNS.some((p) => p.test(normReply));
+
+  let resolvedAction: ParsedAiTriageDirective['action'] = explicitAction || 'stay_ai';
+  if (proseIndicatesSpecialist) {
+    resolvedAction = 'escalate_specialist';
+  } else if (resolvedAction === 'stay_ai' && proseIndicatesTicket) {
+    resolvedAction = 'create_ticket';
+  }
+
+  return {
+    cleanReply:
+      cleanReply ||
+      (resolvedAction === 'escalate_specialist'
+        ? 'Mình đang điều phối kết nối cuộc trò chuyện này sang chuyên viên tâm lý học đường giúp bạn.'
+        : 'Mình đang lắng nghe bạn đây.'),
+    action: resolvedAction,
+    suggestedTopic,
+    suggestedPriority,
+    explicitTagFound
+  };
+}
+
+export function detectStudentHandoffIntent(
+  message: string,
+  history: Array<{ role: 'user' | 'assistant'; content: string }> = []
+): {
   wantsSpecialist: boolean;
   wantsTicket: boolean;
 } {
   const lower = message.toLowerCase();
-  const wantsSpecialist = [
+  const norm = stripAccentsLower(message);
+
+  const directSpecialist = [
     'chuyên viên',
     'tư vấn 1-1',
     'tư vấn trực tiếp',
     'gặp cô',
     'gặp thầy',
     'người thật',
-    'nói chuyện với người'
+    'nói chuyện với người',
+    'chuyển qua chuyên viên',
+    'chuyển cho chuyên viên',
+    'kết nối chuyên viên'
   ].some((kw) => lower.includes(kw));
+
+  const recentAssistantOfferedSpecialist = history
+    .filter((h) => h.role === 'assistant')
+    .slice(-4)
+    .some((h) => {
+      const hNorm = stripAccentsLower(h.content);
+      return (
+        hNorm.includes('chuyen vien') ||
+        hNorm.includes('phong tro chuyen 1-1') ||
+        hNorm.includes('chuyen tiep')
+      );
+    });
+
+  const followUpSpecialistCheck =
+    recentAssistantOfferedSpecialist &&
+    [
+      'da ket noi',
+      'ket noi chua',
+      'ket noi thanh cong chua',
+      'chuyen chua',
+      'duoc chua',
+      'vao phong chua',
+      'ket noi ngay',
+      'chuyen ngay',
+      'ok chuyen',
+      'dong y ket noi'
+    ].some((phrase) => norm.includes(phrase));
 
   const wantsTicket = ['tạo phiếu', 'gửi phiếu', 'lập phiếu', 'phiếu hỗ trợ'].some((kw) =>
     lower.includes(kw)
   );
 
-  return { wantsSpecialist, wantsTicket };
+  return {
+    wantsSpecialist: directSpecialist || followUpSpecialistCheck,
+    wantsTicket
+  };
+}
+
+export function buildSpecialistContextNote(
+  turns: Array<{ role: 'user' | 'assistant'; content: string }>,
+  latestUserMessage?: string
+): string {
+  const recentStudentLines = turns
+    .filter((t) => t.role === 'user')
+    .map((t) => t.content.trim())
+    .filter(Boolean)
+    .slice(-4);
+
+  if (latestUserMessage?.trim()) {
+    const trimmedLatest = latestUserMessage.trim();
+    if (recentStudentLines[recentStudentLines.length - 1] !== trimmedLatest) {
+      recentStudentLines.push(trimmedLatest);
+    }
+  }
+
+  if (recentStudentLines.length === 0) return '';
+  return recentStudentLines.join('\n').slice(0, 900);
 }
 
 export function assessTriageAfterAiTurn(params: {
   aiResponse: AIChatResponse;
   userMessage: string;
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
   onlineSpecialistsCount: number;
 }): TriageDecision {
-  const { aiResponse, userMessage, onlineSpecialistsCount } = params;
-  const studentIntent = detectStudentHandoffIntent(userMessage);
+  const { aiResponse, userMessage, history = [], onlineSpecialistsCount } = params;
+  const studentIntent = detectStudentHandoffIntent(userMessage, history);
+  const parsedFromReply = parseAiTriageDirective(aiResponse.reply);
   const urgent = aiResponse.riskLevel === 'critical';
   const suggestedTopic =
-    aiResponse.suggestedTopic && SUPPORT_TOPICS.includes(aiResponse.suggestedTopic)
+    (aiResponse.suggestedTopic && SUPPORT_TOPICS.includes(aiResponse.suggestedTopic)
       ? aiResponse.suggestedTopic
-      : SUPPORT_TOPICS[0];
+      : parsedFromReply.suggestedTopic) || SUPPORT_TOPICS[0];
   const suggestedPriority: TicketPriority = urgent
     ? 'urgent'
     : aiResponse.suggestedPriority ||
+      parsedFromReply.suggestedPriority ||
       (aiResponse.riskLevel === 'elevated' ? 'priority' : 'normal');
 
   const needsSpecialist =
     urgent ||
     aiResponse.intent === 'escalate_specialist' ||
     aiResponse.shouldEscalate ||
+    parsedFromReply.action === 'escalate_specialist' ||
     studentIntent.wantsSpecialist;
 
   if (needsSpecialist) {
@@ -96,7 +265,7 @@ export function assessTriageAfterAiTurn(params: {
         suggestedTopic,
         suggestedPriority,
         reasonMessage:
-          'Hiện có chuyên viên tâm lý đang trực tuyến. Bạn vui lòng chọn chế độ danh tính (Ẩn danh hoặc Công khai) và đồng ý điều khoản trước khi vào phòng tư vấn 1-1.'
+          'Đã sẵn sàng kết nối chuyên viên tâm lý đang trực tuyến. Bạn vui lòng chọn chế độ danh tính (Ẩn danh hoặc Công khai) và đồng ý điều khoản bên dưới để vào phòng trò chuyện 1-1.'
       };
     }
     return {
@@ -112,6 +281,7 @@ export function assessTriageAfterAiTurn(params: {
   if (
     aiResponse.intent === 'create_ticket' ||
     Boolean(aiResponse.intakeSuggested) ||
+    parsedFromReply.action === 'create_ticket' ||
     studentIntent.wantsTicket
   ) {
     return {

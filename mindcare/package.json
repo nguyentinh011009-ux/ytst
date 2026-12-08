@@ -16,7 +16,9 @@
   },
   "dependencies": {
     "@google/genai": "^1.35.0",
+    "@types/crypto-js": "^4.2.2",
     "cors": "^2.8.5",
+    "crypto-js": "^4.2.0",
     "express": "^5.1.0",
     "firebase": "^11.6.0",
     "firebase-admin": "^12.7.0",
