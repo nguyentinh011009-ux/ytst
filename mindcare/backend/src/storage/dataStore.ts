@@ -91,10 +91,12 @@ export interface MindCareDataStore {
   listSessions(): Promise<CounselingSession[]>;
   getSession(id: string): Promise<CounselingSession | null>;
   saveSession(session: CounselingSession): Promise<void>;
+  deleteSession(id: string): Promise<void>;
   // Support Tickets
   listTickets(): Promise<SupportTicket[]>;
   getTicket(id: string): Promise<SupportTicket | null>;
   saveTicket(ticket: SupportTicket): Promise<void>;
+  deleteTicket(id: string): Promise<void>;
   // Per-session keys & temporary encrypted messages/attachments
   getSessionKey(scopeKey: string): Promise<SessionKeyDoc | null>;
   saveSessionKey(doc: SessionKeyDoc): Promise<void>;
@@ -249,6 +251,10 @@ class LocalPreviewStore implements MindCareDataStore {
     this.sessions.set(session.id, session);
   }
 
+  async deleteSession(id: string): Promise<void> {
+    this.sessions.delete(id);
+  }
+
   async listTickets(): Promise<SupportTicket[]> {
     return Array.from(this.tickets.values()).sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt)
@@ -261,6 +267,10 @@ class LocalPreviewStore implements MindCareDataStore {
 
   async saveTicket(ticket: SupportTicket): Promise<void> {
     this.tickets.set(ticket.id, ticket);
+  }
+
+  async deleteTicket(id: string): Promise<void> {
+    this.tickets.delete(id);
   }
 
   async getSessionKey(scopeKey: string): Promise<SessionKeyDoc | null> {
@@ -590,6 +600,10 @@ class FirestoreDataStore implements MindCareDataStore {
     await this.db.collection('mc_counseling_sessions').doc(session.id).set(session);
   }
 
+  async deleteSession(id: string): Promise<void> {
+    await this.db.collection('mc_counseling_sessions').doc(id).delete();
+  }
+
   async listTickets(): Promise<SupportTicket[]> {
     const snap = await this.db.collection('mc_support_tickets').get();
     return snap.docs
@@ -604,6 +618,10 @@ class FirestoreDataStore implements MindCareDataStore {
 
   async saveTicket(ticket: SupportTicket): Promise<void> {
     await this.db.collection('mc_support_tickets').doc(ticket.id).set(ticket);
+  }
+
+  async deleteTicket(id: string): Promise<void> {
+    await this.db.collection('mc_support_tickets').doc(id).delete();
   }
 
   async getSessionKey(scopeKey: string): Promise<SessionKeyDoc | null> {

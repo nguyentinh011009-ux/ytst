@@ -46,7 +46,7 @@ export function validateAttachmentBuffer(params: {
   buffer: Buffer;
   declaredMime: string;
   maxSizeBytes: number;
-}): { ok: true; mediaKind: 'image' | 'video'; verifiedMime: string } | { ok: false; error: string } {
+}): { ok: true; mediaKind: 'image' | 'video' | 'audio'; verifiedMime: string } | { ok: false; error: string } {
   const { buffer, declaredMime, maxSizeBytes } = params;
 
   if (!buffer || buffer.length === 0) {
@@ -83,6 +83,14 @@ export function validateAttachmentBuffer(params: {
     buffer[1] === 0x45 &&
     buffer[2] === 0xdf &&
     buffer[3] === 0xa3;
+  const isOgg = buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS';
+  const isMp3 =
+    (buffer.length >= 3 && buffer.subarray(0, 3).toString('ascii') === 'ID3') ||
+    (buffer.length >= 2 && buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
+  const isWav =
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WAVE';
 
   if (declaredMime === 'image/jpeg' && isJpeg) {
     return { ok: true, mediaKind: 'image', verifiedMime: 'image/jpeg' };
@@ -98,6 +106,21 @@ export function validateAttachmentBuffer(params: {
   }
   if (declaredMime === 'video/webm' && isWebm) {
     return { ok: true, mediaKind: 'video', verifiedMime: 'video/webm' };
+  }
+  if (declaredMime === 'audio/webm' && isWebm) {
+    return { ok: true, mediaKind: 'audio', verifiedMime: 'audio/webm' };
+  }
+  if (declaredMime === 'audio/ogg' && isOgg) {
+    return { ok: true, mediaKind: 'audio', verifiedMime: 'audio/ogg' };
+  }
+  if (declaredMime === 'audio/mp4' && isMp4) {
+    return { ok: true, mediaKind: 'audio', verifiedMime: 'audio/mp4' };
+  }
+  if (declaredMime === 'audio/mpeg' && isMp3) {
+    return { ok: true, mediaKind: 'audio', verifiedMime: 'audio/mpeg' };
+  }
+  if (declaredMime === 'audio/wav' && isWav) {
+    return { ok: true, mediaKind: 'audio', verifiedMime: 'audio/wav' };
   }
 
   return { ok: false, error: 'Chữ ký tệp không khớp với định dạng khai báo.' };

@@ -51,7 +51,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
               aria-label={mobileOpen ? 'Đóng menu admin' : 'Mở menu admin'}
-              className="rounded-lg border border-white/20 p-2 text-white"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-white/20 p-2 text-white"
             >
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>

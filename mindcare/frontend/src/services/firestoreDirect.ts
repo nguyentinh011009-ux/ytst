@@ -1,14 +1,17 @@
 import {
   addDoc,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   writeBatch
 } from 'firebase/firestore';
@@ -46,6 +49,7 @@ import type {
   NotificationLog,
   PortalNotification,
   PurgeStatus,
+  SessionAttachmentMeta,
   SessionMessage,
   Specialist,
   SpecialistAvailability,
@@ -53,10 +57,14 @@ import type {
   SupportTicket,
   TicketPriority,
   TicketStatus,
-  UserRole
+  UserRole,
+  VoiceCallIceCandidate,
+  VoiceCallRecord,
+  VoiceCallStatus
 } from '@shared/types';
 import {
   buildSpecialistAssignmentEmailPayload,
+  buildStudentTicketReplyEmailPayload,
   dispatchEmailViaGasFailover
 } from './emailDispatcher';
 import {
@@ -74,6 +82,16 @@ import {
   detectStudentHandoffIntent,
   parseAiTriageDirective
 } from '../utils/aiSupportFlow';
+import {
+  buildContentFreeStudentInboxPayload,
+  classifyMediaFile,
+  extractCloudinaryTargets,
+  resolveVoiceCallStartRouting
+} from '../utils/mindcareHelpers';
+import {
+  destroyCloudinaryAssets,
+  uploadMediaToCloudinary
+} from './cloudinaryService';
 
 export type PortalKind = 'student' | 'specialist' | 'admin';
 
@@ -246,8 +264,104 @@ async function emitPortalNotifications(
   }
 }
 
+function resolveStudentTicketsUrl(): string {
+  if (typeof window === 'undefined') return 'https://ytesovts.netlify.app/mindcare/#/tickets';
+  const origin = window.location.origin;
+  const pathname = window.location.pathname;
+  const idx = pathname.indexOf('/mindcare');
+  const basePath = idx >= 0 ? pathname.slice(0, idx + '/mindcare'.length) : '/mindcare';
+  return `${origin}${basePath}/#/tickets`;
+}
+
+async function getCurrentFirebaseIdToken(): Promise<string | null> {
+  const auth = getMindCareFirebaseAuth();
+  if (!auth?.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken();
+  } catch {
+    return null;
+  }
+}
+
+async function notifyStudentTicketActivity(params: {
+  ticket: SupportTicket;
+  eventLabel: string;
+}): Promise<void> {
+  try {
+    const db = requireDb();
+    const { ticket, eventLabel } = params;
+    const inboxPayload = buildContentFreeStudentInboxPayload({
+      ticketCode: ticket.ticketCode,
+      eventLabel
+    });
+
+    // 1. Always push content-free notification into MindCare student bell inbox
+    await emitPortalNotifications([
+      {
+        recipientRole: 'STUDENT',
+        recipientSpecialistId: null,
+        recipientStudentPseudoId: ticket.studentPseudoId,
+        kind: 'ticket_reply',
+        refId: ticket.id,
+        code: ticket.ticketCode,
+        topic: ticket.topic,
+        priority: ticket.priority,
+        identityMode: ticket.identityMode,
+        studentPublicLabel: ticket.studentPublicLabel,
+        title: inboxPayload.title,
+        message: inboxPayload.content
+      }
+    ]);
+
+    // 2. Locate student doc in yt_students to push into YTS Student Portal inbox & linkedEmail
+    const studentsSnap = await getDocs(collection(db, 'yt_students'));
+    let matchedStudentDocId: string | null = null;
+    let matchedLinkedEmail = '';
+    for (const d of studentsSnap.docs) {
+      const pseudo = await computeClientStudentPseudoId(d.id);
+      if (pseudo === ticket.studentPseudoId) {
+        matchedStudentDocId = d.id;
+        const raw = d.data() as { linkedEmail?: string; email?: string };
+        matchedLinkedEmail = (raw.linkedEmail || raw.email || '').trim();
+        break;
+      }
+    }
+
+    if (matchedStudentDocId) {
+      await addDoc(collection(db, 'yt_notifications'), {
+        sender: PSYCHOLOGY_PORTAL_SHORT_NAME,
+        targetType: 'student',
+        targetValue: matchedStudentDocId,
+        type: 'mindcare_ticket_reply',
+        priority: ticket.priority,
+        mindcareCode: ticket.ticketCode,
+        mindcareTicketId: ticket.id,
+        title: inboxPayload.title,
+        content: inboxPayload.content,
+        timestamp: serverTimestamp(),
+        readBy: []
+      });
+    }
+
+    if (matchedLinkedEmail) {
+      const emailPayload = buildStudentTicketReplyEmailPayload({
+        ticketCode: ticket.ticketCode,
+        eventLabel,
+        ticketPortalUrl: resolveStudentTicketsUrl()
+      });
+      await dispatchEmailViaGasFailover({
+        toEmail: matchedLinkedEmail,
+        subject: emailPayload.subject,
+        htmlBody: emailPayload.htmlBody
+      });
+    }
+  } catch {
+    // Non-blocking notification flow
+  }
+}
+
 async function notifyMainYtsAdmin(params: {
-  kind: 'session' | 'ticket';
+  kind: 'session' | 'ticket' | 'voice_call';
   code: string;
   topic: string;
   priority: TicketPriority;
@@ -262,7 +376,11 @@ async function notifyMainYtsAdmin(params: {
           ? 'Ưu tiên'
           : 'Thông thường';
     const kindLabel =
-      params.kind === 'session' ? 'Yêu cầu trò chuyện 1-1' : 'Phiếu hỗ trợ tâm lý';
+      params.kind === 'voice_call'
+        ? 'Cuộc gọi thoại đến chuyên viên'
+        : params.kind === 'session'
+          ? 'Yêu cầu trò chuyện 1-1'
+          : 'Phiếu hỗ trợ tâm lý';
 
     await addDoc(collection(db, 'yt_notifications'), {
       sender: PSYCHOLOGY_PORTAL_SHORT_NAME,
@@ -319,7 +437,7 @@ async function ensureSeeded(): Promise<void> {
       if (!settingsSnap.exists()) {
         batch.set(doc(db, 'mc_admin_settings', 'global'), {
           ...SEED_ADMIN_SETTINGS,
-          attachmentsEnabled: false
+          attachmentsEnabled: true
         });
         hasWrites = true;
       }
@@ -415,11 +533,15 @@ async function getAdminSettingsDoc(): Promise<AdminSettings> {
     const db = requireDb();
     const snap = await getDoc(doc(db, 'mc_admin_settings', 'global'));
     if (!snap.exists()) {
-      return { ...SEED_ADMIN_SETTINGS, attachmentsEnabled: false };
+      return { ...SEED_ADMIN_SETTINGS, attachmentsEnabled: true };
     }
-    return snap.data() as AdminSettings;
+    const raw = snap.data() as AdminSettings;
+    return {
+      ...raw,
+      attachmentsEnabled: raw.attachmentsEnabled ?? true
+    };
   } catch {
-    return { ...SEED_ADMIN_SETTINGS, attachmentsEnabled: false };
+    return { ...SEED_ADMIN_SETTINGS, attachmentsEnabled: true };
   }
 }
 
@@ -468,6 +590,7 @@ async function saveEncryptedScopeMessage(params: {
   senderRole: UserRole | 'SYSTEM';
   senderLabel: string;
   plaintext: string;
+  attachmentId?: string;
 }): Promise<{ id: string; createdAt: string }> {
   const db = requireDb();
   const sessionKey = await ensureScopeKey(params.scopeType, params.scopeId);
@@ -482,6 +605,7 @@ async function saveEncryptedScopeMessage(params: {
     senderRole: params.senderRole,
     senderLabel: params.senderLabel,
     ciphertext,
+    ...(params.attachmentId ? { attachmentId: params.attachmentId } : {}),
     createdAt
   });
   return { id, createdAt };
@@ -497,13 +621,28 @@ async function loadDecryptedScopeMessages(
   if (!keySnap.exists()) return [];
   const { wrappedKey } = keySnap.data() as { wrappedKey: string };
 
-  const msgSnap = await getDocs(
-    query(
-      collection(db, 'mc_session_messages'),
-      where('scopeType', '==', scopeType),
-      where('scopeId', '==', scopeId)
+  const [msgSnap, attSnap] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, 'mc_session_messages'),
+        where('scopeType', '==', scopeType),
+        where('scopeId', '==', scopeId)
+      )
+    ),
+    getDocs(
+      query(
+        collection(db, 'mc_session_attachments'),
+        where('scopeType', '==', scopeType),
+        where('scopeId', '==', scopeId)
+      )
     )
-  );
+  ]);
+
+  const attMap = new Map<string, SessionAttachmentMeta>();
+  attSnap.docs.forEach((d) => {
+    const att = d.data() as SessionAttachmentMeta;
+    attMap.set(att.id, att);
+  });
 
   const rawDocs = msgSnap.docs
     .map(
@@ -515,6 +654,7 @@ async function loadDecryptedScopeMessages(
           senderRole: UserRole | 'SYSTEM';
           senderLabel: string;
           ciphertext: string;
+          attachmentId?: string;
           createdAt: string;
         }
     )
@@ -528,9 +668,34 @@ async function loadDecryptedScopeMessages(
       senderRole: item.senderRole,
       senderLabel: item.senderLabel,
       content: await decryptClientMessage(item.ciphertext, wrappedKey),
+      attachmentId: item.attachmentId,
+      attachmentMeta: item.attachmentId ? attMap.get(item.attachmentId) : undefined,
       createdAt: item.createdAt
     }))
   );
+}
+
+async function destroyCloudinaryTargetsForScope(
+  scopeType: 'session' | 'ticket',
+  scopeId: string
+): Promise<void> {
+  try {
+    const db = requireDb();
+    const attSnap = await getDocs(
+      query(
+        collection(db, 'mc_session_attachments'),
+        where('scopeType', '==', scopeType),
+        where('scopeId', '==', scopeId)
+      )
+    );
+    const attDocs = attSnap.docs.map((d) => d.data() as SessionAttachmentMeta);
+    const targets = extractCloudinaryTargets(attDocs, []);
+    if (targets.length > 0) {
+      await destroyCloudinaryAssets(targets);
+    }
+  } catch {
+    // Non-blocking fallback so purge still proceeds; server destroy also runs if available
+  }
 }
 
 async function purgeScopeNineSteps(params: {
@@ -538,6 +703,7 @@ async function purgeScopeNineSteps(params: {
   scopeId: string;
   actorRole: UserRole;
   actorId: string;
+  actorDisplay?: string;
   finalTicketStatus?: TicketStatus;
 }): Promise<{
   scopeType: 'session' | 'ticket';
@@ -563,6 +729,8 @@ async function purgeScopeNineSteps(params: {
       endedAt: session.endedAt || nowIso,
       status: 'ended'
     });
+
+    await destroyCloudinaryTargetsForScope('session', params.scopeId);
 
     const msgSnap = await getDocs(
       query(
@@ -608,10 +776,11 @@ async function purgeScopeNineSteps(params: {
     await addAuditLogEntry({
       actorRole: params.actorRole,
       actorId: params.actorId,
+      actorDisplay: params.actorDisplay,
       action: 'SESSION_PURGED',
       targetType: 'mc_counseling_sessions',
       targetId: params.scopeId,
-      summary: `Đóng phiên và xóa nội dung tạm (${msgSnap.size} tin nhắn, ${attSnap.size} tệp, đã hủy khóa phiên).`
+      summary: `Đóng phiên ${session.sessionCode} và xóa nội dung + tệp Cloudinary (${msgSnap.size} tin nhắn, ${attSnap.size} tệp, đã hủy khóa phiên).`
     });
 
     return {
@@ -636,6 +805,8 @@ async function purgeScopeNineSteps(params: {
     closedAt: ticket.closedAt || nowIso,
     updatedAt: nowIso
   });
+
+  await destroyCloudinaryTargetsForScope('ticket', params.scopeId);
 
   const msgSnap = await getDocs(
     query(
@@ -675,10 +846,11 @@ async function purgeScopeNineSteps(params: {
   await addAuditLogEntry({
     actorRole: params.actorRole,
     actorId: params.actorId,
+    actorDisplay: params.actorDisplay,
     action: 'TICKET_PURGED',
     targetType: 'mc_support_tickets',
     targetId: params.scopeId,
-    summary: `Kết thúc phiếu (${finalStatus}) và xóa nội dung tạm (${msgSnap.size} tin nhắn, ${attSnap.size} tệp, đã hủy khóa phiên).`
+    summary: `Kết thúc phiếu ${ticket.ticketCode} (${finalStatus}) và xóa nội dung + tệp Cloudinary (${msgSnap.size} tin nhắn, ${attSnap.size} tệp, đã hủy khóa phiên).`
   });
 
   return {
@@ -724,9 +896,9 @@ export const firestoreDirect = {
     const capabilities = {
       firebaseConfigured: true,
       aiConfigured: Boolean(settings.aiEnabled),
-      emailConfigured: false,
-      attachmentsEnabled: false,
-      maxAttachmentSizeMb: settings.maxAttachmentSizeMb
+      emailConfigured: true,
+      attachmentsEnabled: settings.attachmentsEnabled ?? true,
+      maxAttachmentSizeMb: settings.maxAttachmentSizeMb || 25
     };
 
     if (portal === 'admin') {
@@ -1010,6 +1182,7 @@ export const firestoreDirect = {
     await addAuditLogEntry({
       actorRole: 'ADMIN',
       actorId: admin.emailMasked || 'admin',
+      actorDisplay: admin.displayName,
       action: 'SHARED_POST_TARGET_UPDATED',
       targetType: 'posts',
       targetId: postId,
@@ -1088,6 +1261,7 @@ export const firestoreDirect = {
     await addAuditLogEntry({
       actorRole: 'ADMIN',
       actorId: admin.emailMasked || 'admin',
+      actorDisplay: admin.displayName,
       action: payload.id ? 'ARTICLE_UPDATED' : 'ARTICLE_CREATED',
       targetType: 'mc_articles',
       targetId: id,
@@ -1105,6 +1279,7 @@ export const firestoreDirect = {
       await addAuditLogEntry({
         actorRole: 'ADMIN',
         actorId: admin.emailMasked || 'admin',
+        actorDisplay: admin.displayName,
         action: 'SHARED_POST_DELETED',
         targetType: 'posts',
         targetId: postId,
@@ -1116,6 +1291,7 @@ export const firestoreDirect = {
     await addAuditLogEntry({
       actorRole: 'ADMIN',
       actorId: admin.emailMasked || 'admin',
+      actorDisplay: admin.displayName,
       action: 'ARTICLE_DELETED',
       targetType: 'mc_articles',
       targetId: id,
@@ -1330,8 +1506,8 @@ Học sinh: ${sanitizedMessage}`;
       onlineCount: activeSpecs.filter((s) => s.availability === 'online').length,
       busyCount: activeSpecs.filter((s) => s.availability === 'busy').length,
       totalActiveCount: activeSpecs.length,
-      attachmentsEnabled: false,
-      maxAttachmentSizeMb: settings.maxAttachmentSizeMb,
+      attachmentsEnabled: settings.attachmentsEnabled ?? true,
+      maxAttachmentSizeMb: settings.maxAttachmentSizeMb || 25,
       operatingHoursText: settings.operatingHoursText,
       afterHoursNotice: settings.afterHoursNotice,
       emergencyContacts: settings.emergencyContacts
@@ -1455,6 +1631,9 @@ Học sinh: ${sanitizedMessage}`;
     portalHint: PortalKind = 'student'
   ): Promise<{ session: CounselingSession; messages: SessionMessage[] }> {
     const actor = await requirePortalSession(portalHint);
+    if (actor.role === 'ADMIN') {
+      throw new Error('Quản trị viên chỉ xem siêu dữ liệu điều phối, không thể xem nội dung trò chuyện.');
+    }
     const db = requireDb();
     const snap = await getDoc(doc(db, 'mc_counseling_sessions', id));
     if (!snap.exists()) throw new Error('Không tìm thấy phiên tư vấn.');
@@ -1503,6 +1682,15 @@ Học sinh: ${sanitizedMessage}`;
       senderLabel: 'Hệ thống',
       plaintext: `${specialist.displayName} đã tham gia phòng tư vấn 1-1.`
     });
+    await addAuditLogEntry({
+      actorRole: 'SPECIALIST',
+      actorId: specialist.specialistId || 'specialist',
+      actorDisplay: specialist.displayName,
+      action: 'SESSION_ACCEPTED',
+      targetType: 'mc_counseling_sessions',
+      targetId: id,
+      summary: `Chuyên viên ${specialist.displayName} tiếp nhận phiên ${session.sessionCode}.`
+    });
     return { session: updated };
   },
 
@@ -1533,6 +1721,15 @@ Học sinh: ${sanitizedMessage}`;
       senderLabel: 'Hệ thống',
       plaintext: `Phiên đã được chuyển tiếp sang ${target.fullName}.`
     });
+    await addAuditLogEntry({
+      actorRole: 'SPECIALIST',
+      actorId: current.specialistId || 'specialist',
+      actorDisplay: current.displayName,
+      action: 'SESSION_TRANSFERRED',
+      targetType: 'mc_counseling_sessions',
+      targetId: id,
+      summary: `Chuyển tiếp phiên ${session.sessionCode} sang chuyên viên ${target.fullName}.`
+    });
     return { session: updated };
   },
 
@@ -1542,6 +1739,9 @@ Học sinh: ${sanitizedMessage}`;
     portalHint: PortalKind = 'student'
   ): Promise<{ ok: true; id: string; createdAt: string }> {
     const actor = await requirePortalSession(portalHint);
+    if (actor.role === 'ADMIN') {
+      throw new Error('Quản trị viên không thể gửi tin nhắn vào cuộc trò chuyện.');
+    }
     const db = requireDb();
     const sesSnap = await getDoc(doc(db, 'mc_counseling_sessions', id));
     if (!sesSnap.exists()) throw new Error('Không tìm thấy phiên tư vấn.');
@@ -1565,6 +1765,17 @@ Học sinh: ${sanitizedMessage}`;
           : session.studentPublicLabel || 'Học sinh ẩn danh',
       plaintext: content
     });
+    if (actor.role === 'SPECIALIST') {
+      await addAuditLogEntry({
+        actorRole: 'SPECIALIST',
+        actorId: actor.specialistId || 'specialist',
+        actorDisplay: actor.displayName,
+        action: 'SESSION_MESSAGE_SENT',
+        targetType: 'mc_counseling_sessions',
+        targetId: id,
+        summary: `Chuyên viên ${actor.displayName} gửi phản hồi trong phiên ${session.sessionCode} (nội dung ẩn bảo mật).`
+      });
+    }
     return { ok: true, ...res };
   },
 
@@ -1589,7 +1800,8 @@ Học sinh: ${sanitizedMessage}`;
       scopeType: 'session',
       scopeId: id,
       actorRole: actor.role,
-      actorId: actor.studentPseudoId || actor.specialistId || 'user'
+      actorId: actor.specialistId || actor.studentPseudoId || actor.emailMasked || 'user',
+      actorDisplay: actor.displayName
     });
 
     const updatedSnap = await getDoc(doc(db, 'mc_counseling_sessions', id));
@@ -1734,13 +1946,37 @@ Học sinh: ${sanitizedMessage}`;
     };
 
     await setDoc(doc(db, 'mc_support_tickets', ticketId), ticket);
+
+    // Move session attachments cleanly to the new ticket so Cloudinary media stays visible until ticket closes
+    const sesAttSnap = await getDocs(
+      query(
+        collection(db, 'mc_session_attachments'),
+        where('scopeType', '==', 'session'),
+        where('scopeId', '==', sessionId)
+      )
+    );
+    const attIdMap = new Map<string, string>();
+    for (const d of sesAttSnap.docs) {
+      const oldAtt = d.data() as SessionAttachmentMeta;
+      const newAttId = randomId('att');
+      attIdMap.set(oldAtt.id, newAttId);
+      await setDoc(doc(db, 'mc_session_attachments', newAttId), {
+        ...oldAtt,
+        id: newAttId,
+        scopeType: 'ticket',
+        scopeId: ticketId
+      });
+      await deleteDoc(d.ref);
+    }
+
     for (const msg of existingMessages) {
       await saveEncryptedScopeMessage({
         scopeType: 'ticket',
         scopeId: ticketId,
         senderRole: msg.senderRole,
         senderLabel: msg.senderLabel,
-        plaintext: msg.content
+        plaintext: msg.content,
+        attachmentId: msg.attachmentId ? attIdMap.get(msg.attachmentId) || msg.attachmentId : undefined
       });
     }
     await saveEncryptedScopeMessage({
@@ -1766,10 +2002,11 @@ Học sinh: ${sanitizedMessage}`;
       addAuditLogEntry({
         actorRole: 'SPECIALIST',
         actorId: specialist.specialistId || 'specialist',
+        actorDisplay: specialist.displayName,
         action: 'SESSION_CONVERTED_TO_TICKET',
         targetType: 'mc_support_tickets',
         targetId: ticketId,
-        summary: `Chuyên viên chuyển phiên ${session.sessionCode} thành phiếu ${ticket.ticketCode}.`
+        summary: `Chuyên viên ${specialist.displayName} chuyển phiên ${session.sessionCode} thành phiếu ${ticket.ticketCode}.`
       }),
       emitPortalNotifications([
         {
@@ -1792,6 +2029,10 @@ Học sinh: ${sanitizedMessage}`;
         topic: ticket.topic,
         priority: ticket.priority,
         note: `Chuyển tiếp từ phiên ${session.sessionCode} để tiếp tục hỗ trợ ở trạng thái phiếu.`
+      }),
+      notifyStudentTicketActivity({
+        ticket,
+        eventLabel: `Phiên trò chuyện đã được chuyển sang phiếu ${ticket.ticketCode} để chuyên viên tiếp tục hỗ trợ`
       })
     ]);
 
@@ -1816,6 +2057,8 @@ Học sinh: ${sanitizedMessage}`;
     ) {
       throw new Error('Không có quyền xóa phiên thuộc chuyên viên khác.');
     }
+
+    await destroyCloudinaryTargetsForScope('session', sessionId);
 
     const [msgSnap, attSnap] = await Promise.all([
       getDocs(
@@ -1844,10 +2087,11 @@ Học sinh: ${sanitizedMessage}`;
     await addAuditLogEntry({
       actorRole: actor.role,
       actorId: actor.specialistId || actor.emailMasked || 'user',
+      actorDisplay: actor.displayName,
       action: 'SESSION_DELETED_PERMANENTLY',
       targetType: 'mc_counseling_sessions',
       targetId: sessionId,
-      summary: `Xóa vĩnh viễn phiên ${session.sessionCode} (${msgSnap.size} tin nhắn).`
+      summary: `Xóa vĩnh viễn phiên ${session.sessionCode} (${msgSnap.size} tin nhắn, ${attSnap.size} tệp Cloudinary).`
     });
 
     return { ok: true };
@@ -1871,6 +2115,8 @@ Học sinh: ${sanitizedMessage}`;
     ) {
       throw new Error('Không có quyền xóa phiếu thuộc chuyên viên khác.');
     }
+
+    await destroyCloudinaryTargetsForScope('ticket', ticketId);
 
     const [msgSnap, attSnap] = await Promise.all([
       getDocs(
@@ -1899,10 +2145,11 @@ Học sinh: ${sanitizedMessage}`;
     await addAuditLogEntry({
       actorRole: actor.role,
       actorId: actor.specialistId || actor.emailMasked || 'user',
+      actorDisplay: actor.displayName,
       action: 'TICKET_DELETED_PERMANENTLY',
       targetType: 'mc_support_tickets',
       targetId: ticketId,
-      summary: `Xóa vĩnh viễn phiếu ${ticket.ticketCode} (${msgSnap.size} tin nhắn).`
+      summary: `Xóa vĩnh viễn phiếu ${ticket.ticketCode} (${msgSnap.size} tin nhắn, ${attSnap.size} tệp Cloudinary).`
     });
 
     return { ok: true };
@@ -1928,6 +2175,9 @@ Học sinh: ${sanitizedMessage}`;
     portalHint: PortalKind = 'student'
   ): Promise<{ ticket: SupportTicket; messages: SessionMessage[] }> {
     const actor = await requirePortalSession(portalHint);
+    if (actor.role === 'ADMIN') {
+      throw new Error('Quản trị viên chỉ xem siêu dữ liệu điều phối, không thể xem nội dung phiếu hỗ trợ.');
+    }
     const db = requireDb();
     const snap = await getDoc(doc(db, 'mc_support_tickets', id));
     if (!snap.exists()) throw new Error('Không tìm thấy phiếu hỗ trợ.');
@@ -1957,6 +2207,9 @@ Học sinh: ${sanitizedMessage}`;
     portalHint: PortalKind = 'student'
   ): Promise<{ ok: true; id: string; createdAt: string }> {
     const actor = await requirePortalSession(portalHint);
+    if (actor.role === 'ADMIN') {
+      throw new Error('Quản trị viên không thể gửi tin nhắn vào phiếu hỗ trợ.');
+    }
     const db = requireDb();
     const snap = await getDoc(doc(db, 'mc_support_tickets', id));
     if (!snap.exists()) throw new Error('Không tìm thấy phiếu hỗ trợ.');
@@ -1989,12 +2242,180 @@ Học sinh: ${sanitizedMessage}`;
           ? 'in_progress'
           : ticket.status;
 
-    await setDoc(doc(db, 'mc_support_tickets', id), {
+    const updatedTicket: SupportTicket = {
       ...ticket,
       status: nextStatus,
       updatedAt: new Date().toISOString()
-    });
+    };
+    await setDoc(doc(db, 'mc_support_tickets', id), updatedTicket);
+
+    if (actor.role === 'SPECIALIST') {
+      await Promise.all([
+        addAuditLogEntry({
+          actorRole: 'SPECIALIST',
+          actorId: actor.specialistId || 'specialist',
+          actorDisplay: actor.displayName,
+          action: 'TICKET_MESSAGE_SENT',
+          targetType: 'mc_support_tickets',
+          targetId: id,
+          summary: `Chuyên viên ${actor.displayName} đã phản hồi phiếu ${ticket.ticketCode} (nội dung ẩn bảo mật).`
+        }),
+        notifyStudentTicketActivity({
+          ticket: updatedTicket,
+          eventLabel: `Chuyên viên ${actor.displayName} vừa gửi phản hồi mới cho phiếu hỗ trợ`
+        })
+      ]);
+    }
     return { ok: true, ...res };
+  },
+
+  async uploadMediaAttachment(params: {
+    scopeType: 'session' | 'ticket';
+    scopeId: string;
+    file: File;
+    portalHint?: PortalKind;
+    durationSeconds?: number;
+  }): Promise<{ attachmentId: string; messageId: string; mediaKind: 'image' | 'video' | 'audio' }> {
+    const portalHint = params.portalHint || 'student';
+    const actor = await requirePortalSession(portalHint);
+    if (actor.role === 'ADMIN') {
+      throw new Error('Quản trị viên không thể tải tệp vào cuộc trò chuyện.');
+    }
+
+    const settings = await getAdminSettingsDoc();
+    if (settings.attachmentsEnabled === false) {
+      throw new Error('Tính năng gửi ảnh/video/âm thanh tạm thời đang tắt.');
+    }
+
+    const classified = classifyMediaFile(params.file.type, params.file.name);
+    if (!classified.ok) {
+      throw new Error(classified.error);
+    }
+    const mediaKind = classified.mediaKind;
+
+    const maxBytes = (settings.maxAttachmentSizeMb || 25) * 1024 * 1024;
+    if (params.file.size > maxBytes) {
+      throw new Error(`Kích thước tệp vượt quá giới hạn ${settings.maxAttachmentSizeMb || 25}MB.`);
+    }
+
+    const db = requireDb();
+    let scopeRecordTitle = '';
+    if (params.scopeType === 'session') {
+      const sesSnap = await getDoc(doc(db, 'mc_counseling_sessions', params.scopeId));
+      if (!sesSnap.exists()) throw new Error('Không tìm thấy phiên tư vấn.');
+      const ses = sesSnap.data() as CounselingSession;
+      if (ses.isLocked || ses.purgeStatus === 'purged') throw new Error('Phiên đã khóa.');
+      if (actor.role === 'STUDENT' && ses.studentPseudoId !== actor.studentPseudoId) {
+        throw new Error('Không có quyền gửi tệp vào phiên này.');
+      }
+      if (actor.role === 'SPECIALIST' && ses.specialistId !== actor.specialistId) {
+        throw new Error('Bạn chưa tiếp nhận phiên này.');
+      }
+      scopeRecordTitle = ses.sessionCode;
+    } else {
+      const tkSnap = await getDoc(doc(db, 'mc_support_tickets', params.scopeId));
+      if (!tkSnap.exists()) throw new Error('Không tìm thấy phiếu hỗ trợ.');
+      const tk = tkSnap.data() as SupportTicket;
+      if (tk.isLocked || tk.purgeStatus === 'purged') throw new Error('Phiếu đã khóa.');
+      if (actor.role === 'STUDENT' && tk.studentPseudoId !== actor.studentPseudoId) {
+        throw new Error('Không có quyền gửi tệp vào phiếu này.');
+      }
+      if (actor.role === 'SPECIALIST' && tk.assignedSpecialistId !== actor.specialistId) {
+        throw new Error('Cần tiếp nhận phiếu trước khi phản hồi.');
+      }
+      scopeRecordTitle = tk.ticketCode;
+    }
+
+    const uploaded = await uploadMediaToCloudinary({
+      file: params.file,
+      scopeType: params.scopeType,
+      scopeId: params.scopeId,
+      fileName: params.file.name,
+      durationSeconds: params.durationSeconds
+    });
+
+    const attId = randomId('att');
+    const createdAt = new Date().toISOString();
+    const attMeta: SessionAttachmentMeta = {
+      id: attId,
+      scopeType: params.scopeType,
+      scopeId: params.scopeId,
+      fileName: params.file.name || `${mediaKind}-${Date.now()}`,
+      mimeType: params.file.type || (mediaKind === 'audio' ? 'audio/webm' : 'application/octet-stream'),
+      sizeBytes: params.file.size,
+      mediaKind,
+      durationSeconds: params.durationSeconds ?? uploaded.durationSeconds,
+      publicId: uploaded.publicId,
+      secureUrl: uploaded.secureUrl,
+      resourceType: uploaded.resourceType,
+      ...(uploaded.deleteToken ? { deleteToken: uploaded.deleteToken } : {}),
+      createdAt
+    };
+    await setDoc(doc(db, 'mc_session_attachments', attId), attMeta);
+
+    const mediaLabel =
+      mediaKind === 'audio' ? 'Đoạn âm thanh thoại' : mediaKind === 'video' ? 'Video' : 'Hình ảnh';
+    const msg = await saveEncryptedScopeMessage({
+      scopeType: params.scopeType,
+      scopeId: params.scopeId,
+      senderRole: actor.role,
+      senderLabel: actor.role === 'SPECIALIST' ? actor.displayName : 'Học sinh',
+      plaintext: `[${mediaLabel}] ${attMeta.fileName}`,
+      attachmentId: attId
+    });
+
+    if (params.scopeType === 'ticket') {
+      const tkSnap = await getDoc(doc(db, 'mc_support_tickets', params.scopeId));
+      if (tkSnap.exists()) {
+        const ticket = tkSnap.data() as SupportTicket;
+        const nextStatus: TicketStatus =
+          actor.role === 'SPECIALIST' && ticket.status !== 'waiting_student'
+            ? 'waiting_student'
+            : actor.role === 'STUDENT' && ticket.status === 'waiting_student'
+              ? 'in_progress'
+              : ticket.status;
+        const updatedTicket: SupportTicket = {
+          ...ticket,
+          status: nextStatus,
+          updatedAt: createdAt
+        };
+        await setDoc(doc(db, 'mc_support_tickets', params.scopeId), updatedTicket);
+
+        if (actor.role === 'SPECIALIST') {
+          await Promise.all([
+            addAuditLogEntry({
+              actorRole: 'SPECIALIST',
+              actorId: actor.specialistId || 'specialist',
+              actorDisplay: actor.displayName,
+              action: 'TICKET_MESSAGE_SENT',
+              targetType: 'mc_support_tickets',
+              targetId: params.scopeId,
+              summary: `Chuyên viên ${actor.displayName} gửi ${mediaLabel.toLowerCase()} trong phiếu ${scopeRecordTitle} (nội dung ẩn bảo mật).`
+            }),
+            notifyStudentTicketActivity({
+              ticket: updatedTicket,
+              eventLabel: `Chuyên viên ${actor.displayName} vừa gửi phản hồi (${mediaLabel.toLowerCase()}) cho phiếu hỗ trợ`
+            })
+          ]);
+        }
+      }
+    } else if (actor.role === 'SPECIALIST') {
+      await addAuditLogEntry({
+        actorRole: 'SPECIALIST',
+        actorId: actor.specialistId || 'specialist',
+        actorDisplay: actor.displayName,
+        action: 'SESSION_MESSAGE_SENT',
+        targetType: 'mc_counseling_sessions',
+        targetId: params.scopeId,
+        summary: `Chuyên viên ${actor.displayName} gửi ${mediaLabel.toLowerCase()} trong phiên ${scopeRecordTitle} (nội dung ẩn bảo mật).`
+      });
+    }
+
+    return {
+      attachmentId: attId,
+      messageId: msg.id,
+      mediaKind
+    };
   },
 
   async updateTicketStatus(
@@ -2022,10 +2443,20 @@ Học sinh: ${sanitizedMessage}`;
         scopeType: 'ticket',
         scopeId: id,
         actorRole: actor.role,
-        actorId: actor.specialistId || actor.studentPseudoId || 'user',
+        actorId: actor.specialistId || actor.studentPseudoId || actor.emailMasked || 'user',
+        actorDisplay: actor.displayName,
         finalTicketStatus: status
       });
       const updated = (await getDoc(doc(db, 'mc_support_tickets', id))).data() as SupportTicket;
+      if (actor.role !== 'STUDENT') {
+        await notifyStudentTicketActivity({
+          ticket: updated,
+          eventLabel:
+            status === 'resolved'
+              ? 'Phiếu hỗ trợ đã được đánh dấu hoàn tất và xóa an toàn dữ liệu tạm'
+              : 'Phiếu hỗ trợ đã được đóng và xóa an toàn dữ liệu tạm'
+        });
+      }
       return { ticket: updated, purgeResult };
     }
 
@@ -2044,6 +2475,24 @@ Học sinh: ${sanitizedMessage}`;
       updatedAt: new Date().toISOString()
     };
     await setDoc(doc(db, 'mc_support_tickets', id), updated);
+
+    if (actor.role !== 'STUDENT') {
+      await Promise.all([
+        addAuditLogEntry({
+          actorRole: actor.role,
+          actorId: actor.specialistId || actor.emailMasked || 'user',
+          actorDisplay: actor.displayName,
+          action: 'TICKET_STATUS_UPDATED',
+          targetType: 'mc_support_tickets',
+          targetId: id,
+          summary: `${actor.displayName} cập nhật trạng thái phiếu ${ticket.ticketCode} -> ${status}.`
+        }),
+        notifyStudentTicketActivity({
+          ticket: updated,
+          eventLabel: `Phiếu hỗ trợ được cập nhật trạng thái (${status})`
+        })
+      ]);
+    }
     return { ticket: updated };
   },
 
@@ -2069,7 +2518,236 @@ Học sinh: ${sanitizedMessage}`;
       updatedAt: new Date().toISOString()
     };
     await setDoc(doc(db, 'mc_support_tickets', id), updated);
+    await addAuditLogEntry({
+      actorRole: 'SPECIALIST',
+      actorId: current.specialistId || 'specialist',
+      actorDisplay: current.displayName,
+      action: 'TICKET_TRANSFERRED',
+      targetType: 'mc_support_tickets',
+      targetId: id,
+      summary: `Chuyên viên ${current.displayName} chuyển tiếp phiếu ${ticket.ticketCode} sang ${target.fullName}.`
+    });
     return { ticket: updated };
+  },
+
+  // Real-time WebRTC Voice Calls (Gọi thoại trực tiếp tới Chuyên viên)
+  async createVoiceCall(payload: {
+    topic: string;
+    identityMode?: IdentityMode;
+  }): Promise<{ call: VoiceCallRecord; onlineCount: number }> {
+    const student = await requirePortalSession('student');
+    if (!student.studentPseudoId) throw new Error('Thiếu mã ẩn danh học sinh.');
+    const avail = await this.getAvailability();
+    const routing = resolveVoiceCallStartRouting(avail.onlineCount);
+    if (!routing.allowed) {
+      throw new DirectPortalAuthError(routing.title, 'NO_SPECIALIST_ONLINE');
+    }
+
+    const db = requireDb();
+    const nowIso = new Date().toISOString();
+    const id = randomId('call');
+    const identityMode: IdentityMode = payload.identityMode || 'anonymous';
+    const studentPublicLabel =
+      identityMode === 'public'
+        ? formatPublicStudentLabel(student.displayName, student.studentClassName)
+        : null;
+
+    const call: VoiceCallRecord = {
+      id,
+      callCode: `MC-CALL-${Math.floor(1000 + Math.random() * 9000)}`,
+      studentPseudoId: student.studentPseudoId,
+      identityMode,
+      studentPublicLabel,
+      specialistId: null,
+      specialistName: null,
+      topic: payload.topic.trim() || 'Cuộc gọi hỗ trợ tâm lý',
+      status: 'ringing',
+      offerSdp: null,
+      answerSdp: null,
+      studentCandidates: [],
+      specialistCandidates: [],
+      createdAt: nowIso,
+      answeredAt: null,
+      endedAt: null
+    };
+
+    await setDoc(doc(db, 'mc_voice_calls', id), call);
+
+    await Promise.all([
+      emitPortalNotifications([
+        {
+          recipientRole: 'ADMIN',
+          recipientSpecialistId: null,
+          kind: 'voice_call',
+          refId: call.id,
+          code: call.callCode,
+          topic: call.topic,
+          priority: 'priority',
+          identityMode,
+          studentPublicLabel,
+          title: `Cuộc gọi thoại mới (${call.callCode})`,
+          message: `${studentPublicLabel || 'Học sinh ẩn danh'} vừa khởi tạo cuộc gọi thoại · Chủ đề: ${call.topic}`
+        },
+        {
+          recipientRole: 'SPECIALIST',
+          recipientSpecialistId: null,
+          kind: 'voice_call',
+          refId: call.id,
+          code: call.callCode,
+          topic: call.topic,
+          priority: 'priority',
+          identityMode,
+          studentPublicLabel,
+          title: `Cuộc gọi thoại đến cần xác nhận (${call.callCode})`,
+          message: `${studentPublicLabel || 'Học sinh ẩn danh'} đang gọi thoại · Chủ đề: ${call.topic}`
+        }
+      ]),
+      notifyMainYtsAdmin({
+        kind: 'voice_call',
+        code: call.callCode,
+        topic: call.topic,
+        priority: 'priority',
+        note: 'Học sinh vừa bấm gọi thoại trực tiếp đến chuyên viên đang trực.'
+      })
+    ]);
+
+    return { call, onlineCount: avail.onlineCount };
+  },
+
+  async setVoiceCallOffer(callId: string, offerSdp: string): Promise<void> {
+    const db = requireDb();
+    await updateDoc(doc(db, 'mc_voice_calls', callId), { offerSdp });
+  },
+
+  async acceptVoiceCall(callId: string, answerSdp: string): Promise<{ call: VoiceCallRecord }> {
+    const specialist = await requirePortalSession('specialist');
+    const db = requireDb();
+    const ref = doc(db, 'mc_voice_calls', callId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) throw new Error('Không tìm thấy cuộc gọi.');
+    const existing = snap.data() as VoiceCallRecord;
+    if (existing.status !== 'ringing') {
+      throw new Error('Cuộc gọi này đã được tiếp nhận hoặc đã kết thúc.');
+    }
+    const answeredAt = new Date().toISOString();
+    const updated: VoiceCallRecord = {
+      ...existing,
+      specialistId: specialist.specialistId || null,
+      specialistName: specialist.displayName,
+      status: 'connected',
+      answerSdp,
+      answeredAt
+    };
+    await setDoc(ref, updated);
+    await addAuditLogEntry({
+      actorRole: 'SPECIALIST',
+      actorId: specialist.specialistId || 'specialist',
+      actorDisplay: specialist.displayName,
+      action: 'VOICE_CALL_ACCEPTED',
+      targetType: 'mc_voice_calls',
+      targetId: callId,
+      summary: `Chuyên viên ${specialist.displayName} xác nhận kết nối cuộc gọi ${existing.callCode}.`
+    });
+    return { call: updated };
+  },
+
+  async declineVoiceCall(callId: string): Promise<void> {
+    const specialist = await requirePortalSession('specialist');
+    const db = requireDb();
+    const ref = doc(db, 'mc_voice_calls', callId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const existing = snap.data() as VoiceCallRecord;
+    await updateDoc(ref, {
+      status: 'declined' as VoiceCallStatus,
+      specialistId: specialist.specialistId || null,
+      specialistName: specialist.displayName,
+      endedAt: new Date().toISOString()
+    });
+    await addAuditLogEntry({
+      actorRole: 'SPECIALIST',
+      actorId: specialist.specialistId || 'specialist',
+      actorDisplay: specialist.displayName,
+      action: 'VOICE_CALL_DECLINED',
+      targetType: 'mc_voice_calls',
+      targetId: callId,
+      summary: `Chuyên viên ${specialist.displayName} từ chối cuộc gọi ${existing.callCode}.`
+    });
+  },
+
+  async endVoiceCall(
+    callId: string,
+    finalStatus: 'ended' | 'cancelled' | 'missed' = 'ended',
+    portalHint: PortalKind = 'student'
+  ): Promise<void> {
+    const actor = await requirePortalSession(portalHint).catch(() => null);
+    const db = requireDb();
+    const ref = doc(db, 'mc_voice_calls', callId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const existing = snap.data() as VoiceCallRecord;
+    const endedAt = new Date().toISOString();
+    const startMs = existing.answeredAt ? Date.parse(existing.answeredAt) : Date.parse(existing.createdAt);
+    const durationSeconds = Number.isFinite(startMs)
+      ? Math.max(0, Math.round((Date.parse(endedAt) - startMs) / 1000))
+      : null;
+
+    await updateDoc(ref, {
+      status: finalStatus,
+      endedAt,
+      durationSeconds
+    });
+
+    if (actor && actor.role !== 'STUDENT') {
+      await addAuditLogEntry({
+        actorRole: actor.role,
+        actorId: actor.specialistId || actor.emailMasked || 'user',
+        actorDisplay: actor.displayName,
+        action: 'VOICE_CALL_ENDED',
+        targetType: 'mc_voice_calls',
+        targetId: callId,
+        summary: `${actor.displayName} kết thúc cuộc gọi ${existing.callCode} (${durationSeconds ?? 0}s).`
+      });
+    }
+  },
+
+  async appendVoiceCallIceCandidate(
+    callId: string,
+    role: 'student' | 'specialist',
+    candidate: VoiceCallIceCandidate
+  ): Promise<void> {
+    const db = requireDb();
+    const field = role === 'student' ? 'studentCandidates' : 'specialistCandidates';
+    await updateDoc(doc(db, 'mc_voice_calls', callId), {
+      [field]: arrayUnion(candidate)
+    });
+  },
+
+  subscribeVoiceCall(
+    callId: string,
+    onChange: (call: VoiceCallRecord | null) => void
+  ): () => void {
+    const db = requireDb();
+    return onSnapshot(doc(db, 'mc_voice_calls', callId), (snap) => {
+      onChange(snap.exists() ? (snap.data() as VoiceCallRecord) : null);
+    });
+  },
+
+  subscribeIncomingVoiceCalls(
+    onCalls: (calls: VoiceCallRecord[]) => void
+  ): () => void {
+    const db = requireDb();
+    const q = query(collection(db, 'mc_voice_calls'), where('status', '==', 'ringing'));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as VoiceCallRecord)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        onCalls(list);
+      },
+      () => onCalls([])
+    );
   },
 
   async submitFeedback(payload: {
@@ -2133,13 +2811,23 @@ Học sinh: ${sanitizedMessage}`;
     const ref = doc(db, 'mc_specialists', actor.specialistId!);
     const snap = await getDoc(ref);
     if (!snap.exists()) throw new Error('Không tìm thấy hồ sơ chuyên viên.');
+    const spec = snap.data() as Specialist;
     const updated: Specialist = {
-      ...(snap.data() as Specialist),
+      ...spec,
       availability,
       lastActiveAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
     await setDoc(ref, updated);
+    await addAuditLogEntry({
+      actorRole: 'SPECIALIST',
+      actorId: actor.specialistId || 'specialist',
+      actorDisplay: spec.fullName || actor.displayName,
+      action: 'SPECIALIST_AVAILABILITY_CHANGED',
+      targetType: 'mc_specialists',
+      targetId: actor.specialistId || spec.id,
+      summary: `Chuyên viên ${spec.fullName || actor.displayName} đổi trạng thái sẵn sàng sang ${availability}.`
+    });
     return { specialist: updated };
   },
 
@@ -2242,6 +2930,7 @@ Học sinh: ${sanitizedMessage}`;
     await addAuditLogEntry({
       actorRole: 'ADMIN',
       actorId: admin.emailMasked || 'admin',
+      actorDisplay: admin.displayName,
       action: 'SPECIALIST_CREATED',
       targetType: 'mc_specialists',
       targetId: specialist.id,
@@ -2278,6 +2967,7 @@ Học sinh: ${sanitizedMessage}`;
     await addAuditLogEntry({
       actorRole: 'ADMIN',
       actorId: admin.emailMasked || 'admin',
+      actorDisplay: admin.displayName,
       action: 'SPECIALIST_STATUS_UPDATED',
       targetType: 'mc_specialists',
       targetId: id,
@@ -2294,6 +2984,77 @@ Học sinh: ${sanitizedMessage}`;
       .map((d) => d.data() as SupportTicket)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { tickets };
+  },
+
+  async listAdminSessions(): Promise<{ sessions: CounselingSession[] }> {
+    await requirePortalSession('admin');
+    const db = requireDb();
+    const snap = await getDocs(collection(db, 'mc_counseling_sessions'));
+    const sessions = snap.docs
+      .map((d) => d.data() as CounselingSession)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { sessions };
+  },
+
+  async listAdminVoiceCalls(): Promise<{ calls: VoiceCallRecord[] }> {
+    await requirePortalSession('admin');
+    const db = requireDb();
+    const snap = await getDocs(collection(db, 'mc_voice_calls'));
+    const calls = snap.docs
+      .map((d) => d.data() as VoiceCallRecord)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { calls };
+  },
+
+  async assignAdminSession(sessionId: string, specialistId: string) {
+    const admin = await requirePortalSession('admin');
+    const db = requireDb();
+    const [sesSnap, specSnap] = await Promise.all([
+      getDoc(doc(db, 'mc_counseling_sessions', sessionId)),
+      getDoc(doc(db, 'mc_specialists', specialistId))
+    ]);
+    if (!sesSnap.exists()) throw new Error('Không tìm thấy phiên 1-1.');
+    if (!specSnap.exists()) throw new Error('Không tìm thấy chuyên viên.');
+    const session = sesSnap.data() as CounselingSession;
+    const specialist = specSnap.data() as Specialist;
+    if (session.isLocked) throw new Error('Phiên đã kết thúc và khóa.');
+
+    const nowIso = new Date().toISOString();
+    const updated: CounselingSession = {
+      ...session,
+      specialistId: specialist.id,
+      specialistName: specialist.fullName,
+      status: session.status === 'waiting_specialist' ? 'active' : session.status,
+      acceptedAt: session.acceptedAt || nowIso
+    };
+    await setDoc(doc(db, 'mc_counseling_sessions', sessionId), updated);
+    await Promise.all([
+      addAuditLogEntry({
+        actorRole: 'ADMIN',
+        actorId: admin.emailMasked || 'admin',
+        actorDisplay: admin.displayName,
+        action: 'SESSION_ASSIGNED',
+        targetType: 'mc_counseling_sessions',
+        targetId: sessionId,
+        summary: `Phân công phiên ${session.sessionCode} cho chuyên viên ${specialist.fullName}.`
+      }),
+      emitPortalNotifications([
+        {
+          recipientRole: 'SPECIALIST',
+          recipientSpecialistId: specialist.id,
+          kind: 'session',
+          refId: updated.id,
+          code: updated.sessionCode,
+          topic: updated.topic,
+          priority: updated.priority,
+          identityMode: updated.identityMode,
+          studentPublicLabel: updated.studentPublicLabel,
+          title: `Admin đã điều phối phiên 1-1 ${updated.sessionCode} cho bạn`,
+          message: `Chủ đề: ${updated.topic} · Vui lòng mở Cổng Chuyên viên để tham gia phòng trò chuyện.`
+        }
+      ])
+    ]);
+    return { session: updated };
   },
 
   async assignAdminTicket(ticketId: string, specialistId: string) {
@@ -2322,6 +3083,7 @@ Học sinh: ${sanitizedMessage}`;
       addAuditLogEntry({
         actorRole: 'ADMIN',
         actorId: admin.emailMasked || 'admin',
+        actorDisplay: admin.displayName,
         action: 'TICKET_ASSIGNED',
         targetType: 'mc_support_tickets',
         targetId: ticketId,
@@ -2341,7 +3103,11 @@ Học sinh: ${sanitizedMessage}`;
           title: `Admin đã điều phối phiếu ${updated.ticketCode} cho bạn`,
           message: `Chủ đề: ${updated.topic} · Vui lòng mở Cổng Chuyên viên để tiếp nhận và phản hồi học sinh.`
         }
-      ])
+      ]),
+      notifyStudentTicketActivity({
+        ticket: updated,
+        eventLabel: `Phiếu hỗ trợ đã được điều phối tới chuyên viên ${specialist.fullName}`
+      })
     ]);
 
     const emailPayload = buildSpecialistAssignmentEmailPayload({
@@ -2367,9 +3133,11 @@ Học sinh: ${sanitizedMessage}`;
   },
 
   async listPortalNotifications(
-    role: 'ADMIN' | 'SPECIALIST'
+    role: 'ADMIN' | 'SPECIALIST' | 'STUDENT'
   ): Promise<{ notifications: PortalNotification[] }> {
-    const actor = await requirePortalSession(role === 'ADMIN' ? 'admin' : 'specialist');
+    const portal: PortalKind =
+      role === 'ADMIN' ? 'admin' : role === 'SPECIALIST' ? 'specialist' : 'student';
+    const actor = await requirePortalSession(portal);
     const db = requireDb();
     try {
       const snap = await getDocs(
@@ -2379,6 +3147,11 @@ Học sinh: ${sanitizedMessage}`;
         .map((d) => d.data() as PortalNotification)
         .filter((item) => {
           if (role === 'ADMIN') return true;
+          if (role === 'STUDENT') {
+            return Boolean(
+              actor.studentPseudoId && item.recipientStudentPseudoId === actor.studentPseudoId
+            );
+          }
           return (
             !item.recipientSpecialistId || item.recipientSpecialistId === actor.specialistId
           );
@@ -2393,16 +3166,22 @@ Học sinh: ${sanitizedMessage}`;
 
   async markPortalNotificationRead(
     id: string,
-    role: 'ADMIN' | 'SPECIALIST'
+    role: 'ADMIN' | 'SPECIALIST' | 'STUDENT'
   ): Promise<{ ok: true }> {
-    await requirePortalSession(role === 'ADMIN' ? 'admin' : 'specialist');
+    const portal: PortalKind =
+      role === 'ADMIN' ? 'admin' : role === 'SPECIALIST' ? 'specialist' : 'student';
+    await requirePortalSession(portal);
     const db = requireDb();
     await setDoc(doc(db, 'mc_notifications', id), { read: true }, { merge: true });
     return { ok: true };
   },
 
-  async markAllPortalNotificationsRead(role: 'ADMIN' | 'SPECIALIST'): Promise<{ ok: true }> {
-    const actor = await requirePortalSession(role === 'ADMIN' ? 'admin' : 'specialist');
+  async markAllPortalNotificationsRead(
+    role: 'ADMIN' | 'SPECIALIST' | 'STUDENT'
+  ): Promise<{ ok: true }> {
+    const portal: PortalKind =
+      role === 'ADMIN' ? 'admin' : role === 'SPECIALIST' ? 'specialist' : 'student';
+    const actor = await requirePortalSession(portal);
     const db = requireDb();
     const snap = await getDocs(
       query(collection(db, 'mc_notifications'), where('recipientRole', '==', role))
@@ -2413,8 +3192,9 @@ Học sinh: ${sanitizedMessage}`;
       const item = d.data() as PortalNotification;
       const matchesActor =
         role === 'ADMIN' ||
-        !item.recipientSpecialistId ||
-        item.recipientSpecialistId === actor.specialistId;
+        (role === 'STUDENT'
+          ? Boolean(actor.studentPseudoId && item.recipientStudentPseudoId === actor.studentPseudoId)
+          : !item.recipientSpecialistId || item.recipientSpecialistId === actor.specialistId);
       if (matchesActor && !item.read) {
         batch.set(d.ref, { read: true }, { merge: true });
         hasWrites = true;
@@ -2442,7 +3222,7 @@ Học sinh: ${sanitizedMessage}`;
         MIN_PENDING_EMAIL_THRESHOLD,
         Math.min(MAX_PENDING_EMAIL_THRESHOLD, Number(payload.pendingThreshold) || 5)
       ),
-      attachmentsEnabled: false,
+      attachmentsEnabled: payload.attachmentsEnabled ?? true,
       updatedAt: new Date().toISOString(),
       updatedBy: admin.emailMasked || 'admin'
     };
@@ -2450,10 +3230,11 @@ Học sinh: ${sanitizedMessage}`;
     await addAuditLogEntry({
       actorRole: 'ADMIN',
       actorId: admin.emailMasked || 'admin',
+      actorDisplay: admin.displayName,
       action: 'SETTINGS_UPDATED',
       targetType: 'mc_admin_settings',
       targetId: 'global',
-      summary: `Cập nhật cấu hình vận hành (ngưỡng nhắc ${next.pendingThreshold} phiếu, AI=${next.aiEnabled}).`
+      summary: `Cập nhật cấu hình vận hành (ngưỡng nhắc ${next.pendingThreshold} phiếu, AI=${next.aiEnabled}, tệp đính kèm=${next.attachmentsEnabled}).`
     });
     return { settings: next };
   },
@@ -2478,6 +3259,7 @@ Học sinh: ${sanitizedMessage}`;
     await addAuditLogEntry({
       actorRole: 'ADMIN',
       actorId: admin.emailMasked || 'admin',
+      actorDisplay: admin.displayName,
       action: 'CONSENT_VERSION_UPDATED',
       targetType: 'mc_consent_versions',
       targetId: 'current',
@@ -2496,7 +3278,7 @@ Học sinh: ${sanitizedMessage}`;
     const auditLogs = auditSnap.docs
       .map((d) => d.data() as AuditLog)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 100);
+      .slice(0, 150);
     const notificationLogs = notiSnap.docs
       .map((d) => d.data() as NotificationLog)
       .sort((a, b) => b.triggeredAt.localeCompare(a.triggeredAt))

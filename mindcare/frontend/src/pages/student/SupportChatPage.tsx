@@ -504,7 +504,7 @@ function SupportChatInner() {
 
             {handoffPhase === 'ticket_submitted' && createdTicketInfo && (
               <Link
-                to={`/support?ticket=${encodeURIComponent(createdTicketInfo.id)}`}
+                to={`/tickets?ticket=${encodeURIComponent(createdTicketInfo.id)}`}
                 className="font-bold text-emerald-800 underline hover:text-emerald-950"
               >
                 Xem phiếu ngay
@@ -1016,7 +1016,7 @@ function SupportChatInner() {
           </div>
         )}
 
-        <form onSubmit={handleSend} className="flex gap-2 border-t border-slate-200 p-4">
+        <form onSubmit={handleSend} className="flex flex-wrap gap-2 border-t border-slate-200 p-3.5 sm:p-4">
           <input
             type="text"
             value={input}
@@ -1027,12 +1027,12 @@ function SupportChatInner() {
                 : 'Chia sẻ điều bạn đang nghĩ (tự động tách email/SĐT)...'
             }
             maxLength={2000}
-            className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0062ff] focus:outline-none"
+            className="min-h-[44px] min-w-[200px] flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0062ff] focus:outline-none"
           />
           <button
             type="submit"
             disabled={sending || !input.trim()}
-            className="yts-btn-primary inline-flex items-center gap-1.5 px-5 py-2.5 text-sm disabled:opacity-50"
+            className="yts-btn-primary inline-flex min-h-[44px] items-center gap-1.5 px-5 py-2.5 text-sm disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
             <span>Gửi</span>

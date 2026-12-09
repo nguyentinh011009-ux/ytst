@@ -10,14 +10,18 @@ import {
   Trash2,
   ArrowRight,
   Loader2,
-  Radio
+  Radio,
+  PhoneCall
 } from 'lucide-react';
 import { SpecialistGuard, StudentGuard } from '../../components/RoleGuard';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { SessionStatusText } from '../../components/StatusText';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
+import { VoiceRecorderControl } from '../../components/VoiceRecorderControl';
+import { VoiceCallModal } from '../../components/VoiceCallModal';
 import { mindCareApi, type PurgeSummaryResponse } from '../../services/api';
 import { useAuth } from '../../auth/AuthContext';
+import { formatStudentPublicLabel } from '../../utils/aiSupportFlow';
 import type { CounselingSession, SessionMessage } from '@shared/types';
 import type { PortalKind } from '../../services/firestoreDirect';
 
@@ -42,6 +46,7 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [waitSeconds, setWaitSeconds] = useState(0);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
 
   const loadRoom = useCallback(async () => {
     try {
@@ -101,19 +106,31 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
     }
   };
 
+  const handleUploadFile = async (file: File, durationSeconds?: number) => {
+    setUploading(true);
+    setError(null);
+    try {
+      await mindCareApi.uploadAttachment('session', id, file, {
+        portalHint: portal,
+        durationSeconds
+      });
+      await loadRoom();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tải tệp đính kèm.');
+      throw err;
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setUploading(true);
-    setError(null);
     try {
-      await mindCareApi.uploadAttachment('session', id, file);
-      await loadRoom();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể tải tệp đính kèm.');
-    } finally {
-      setUploading(false);
+      await handleUploadFile(file);
+    } catch {
+      // Handled in handleUploadFile
     }
   };
 
@@ -206,11 +223,21 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
+          {portal === 'student' && !isPurged && !isConverted && (
+            <button
+              type="button"
+              onClick={() => setVoiceModalOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+            >
+              <PhoneCall className="h-3.5 w-3.5" />
+              <span>Gọi thoại chuyên viên</span>
+            </button>
+          )}
           {portal === 'specialist' && !isPurged && (
             <button
               type="button"
               onClick={() => setConfirmMode('convert')}
-              className="yts-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+              className="yts-btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-4 py-2 text-xs"
             >
               <FilePlus2 className="h-3.5 w-3.5" />
               <span>Lưu thành Phiếu hỗ trợ</span>
@@ -221,7 +248,7 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
               type="button"
               disabled={ending}
               onClick={() => void handleEndSession()}
-              className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+              className="min-h-[40px] rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
             >
               {ending ? 'Đang xóa dữ liệu...' : 'Kết thúc & xóa nội dung'}
             </button>
@@ -230,7 +257,7 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
             <button
               type="button"
               onClick={() => setConfirmMode('delete')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Xóa vĩnh viễn</span>
@@ -330,9 +357,9 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
               to={
                 portal === 'specialist'
                   ? `/chuyen-vien/tickets?ticketId=${encodeURIComponent(session.convertedTicketId!)}`
-                  : `/support?ticket=${encodeURIComponent(session.convertedTicketId!)}`
+                  : `/tickets?ticket=${encodeURIComponent(session.convertedTicketId!)}`
               }
-              className="yts-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 text-xs"
+              className="yts-btn-primary inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2.5 text-xs"
             >
               <span>Mở Phiếu hỗ trợ</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -460,37 +487,48 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
 
           <form
             onSubmit={handleSend}
-            className="flex flex-wrap items-center gap-2 border-t border-slate-200 p-4"
+            className="space-y-2.5 border-t border-slate-200 p-3.5 sm:p-4"
           >
-            {authSession?.activeCapabilities.attachmentsEnabled && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                <Paperclip className="h-4 w-4" />
-                <span>{uploading ? 'Đang mã hóa...' : 'Ảnh/Video'}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
-                  onChange={handleUpload}
-                  disabled={uploading}
-                  className="hidden"
+            {authSession?.activeCapabilities.attachmentsEnabled !== false && (
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                  <Paperclip className="h-4 w-4 text-[#0062ff]" />
+                  <span>{uploading ? 'Đang tải...' : 'Ảnh/Video'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                    onChange={handleUpload}
+                    disabled={uploading || sending}
+                    className="hidden"
+                  />
+                </label>
+                <VoiceRecorderControl
+                  disabled={uploading || sending}
+                  busy={uploading}
+                  onSendAudio={async (file, durationSeconds) => {
+                    await handleUploadFile(file, durationSeconds);
+                  }}
                 />
-              </label>
+              </div>
             )}
-            <input
-              type="text"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Nhập tin nhắn trao đổi 1-1..."
-              maxLength={3000}
-              className="min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
-            />
-            <button
-              type="submit"
-              disabled={sending || !text.trim()}
-              className="yts-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 text-sm disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-              <span>Gửi</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Nhập tin nhắn trao đổi 1-1..."
+                maxLength={3000}
+                className="min-h-[44px] min-w-[200px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={sending || !text.trim()}
+                className="yts-btn-primary inline-flex min-h-[44px] items-center gap-1.5 px-5 py-2.5 text-sm disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                <span>Gửi</span>
+              </button>
+            </div>
           </form>
         </div>
       )}
@@ -506,13 +544,29 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
         description={
           confirmMode === 'convert'
             ? 'Hệ thống sẽ sao chép các tin nhắn hiện tại sang Phiếu hỗ trợ mới ở trạng thái Đang xử lý và khóa phiên chat 1-1 này.'
-            : 'Phiên tư vấn, toàn bộ tin nhắn mã hóa và khóa giải mã sẽ bị xóa vĩnh viễn khỏi cơ sở dữ liệu.'
+            : 'Phiên tư vấn, toàn bộ tin nhắn mã hóa và ảnh/video/âm thanh trên Cloudinary sẽ bị xóa vĩnh viễn.'
         }
         confirmLabel={confirmMode === 'convert' ? 'Lưu thành Phiếu' : 'Xóa vĩnh viễn'}
         busy={modalBusy}
         onConfirm={() => void handleConfirmModal()}
         onCancel={() => setConfirmMode(null)}
       />
+
+      {portal === 'student' && (
+        <VoiceCallModal
+          open={voiceModalOpen}
+          defaultTopic={session.topic}
+          defaultIdentityMode={session.identityMode || 'anonymous'}
+          studentPublicLabel={
+            session.studentPublicLabel ||
+            formatStudentPublicLabel(
+              authSession?.displayName || 'Học sinh',
+              authSession?.studentClassName
+            )
+          }
+          onClose={() => setVoiceModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

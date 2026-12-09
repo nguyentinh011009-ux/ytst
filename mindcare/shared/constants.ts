@@ -91,7 +91,12 @@ export const ALLOWED_ATTACHMENT_MIMES = [
   'image/png',
   'image/webp',
   'video/mp4',
-  'video/webm'
+  'video/webm',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/wav'
 ] as const;
 
 export const MIN_PENDING_EMAIL_THRESHOLD = 5;

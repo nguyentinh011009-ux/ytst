@@ -49,6 +49,9 @@ export interface MindCareEnv {
   emailFrom: string;
   emailWebhookUrl: string;
   emailWebhookSecret: string;
+  cloudinaryCloudName: string;
+  cloudinaryApiKey: string;
+  cloudinaryApiSecret: string;
 }
 
 let cachedEnv: MindCareEnv | null = null;
@@ -79,7 +82,10 @@ export function getEnv(): MindCareEnv {
     resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
     emailFrom: (process.env.MINDCARE_EMAIL_FROM || '').trim(),
     emailWebhookUrl: (process.env.MINDCARE_EMAIL_WEBHOOK_URL || '').trim(),
-    emailWebhookSecret: (process.env.MINDCARE_EMAIL_WEBHOOK_SECRET || '').trim()
+    emailWebhookSecret: (process.env.MINDCARE_EMAIL_WEBHOOK_SECRET || '').trim(),
+    cloudinaryCloudName: (process.env.CLOUDINARY_CLOUD_NAME || 'uq7hr3wp').trim(),
+    cloudinaryApiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
+    cloudinaryApiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim()
   };
 
   return cachedEnv;

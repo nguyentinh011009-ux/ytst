@@ -69,10 +69,11 @@ specialistRouter.patch('/availability', async (req, res) => {
     id: `log_${crypto.randomUUID()}`,
     actorRole: 'SPECIALIST',
     actorId: spec.id,
+    actorDisplay: spec.fullName,
     action: 'SPECIALIST_AVAILABILITY_CHANGED',
     targetType: 'mc_specialists',
     targetId: spec.id,
-    summary: `Chuyên viên đổi trạng thái sẵn sàng sang ${spec.availability}.`,
+    summary: `Chuyên viên ${spec.fullName} đổi trạng thái sẵn sàng sang ${spec.availability}.`,
     createdAt: spec.updatedAt
   });
 

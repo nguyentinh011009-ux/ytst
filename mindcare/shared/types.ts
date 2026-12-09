@@ -38,11 +38,19 @@ export interface AITrainingEntry {
   recommendedRoute: 'self_care' | 'specialist' | 'ticket';
 }
 
+export type PortalNotificationKind =
+  | 'session'
+  | 'ticket'
+  | 'ticket_assigned'
+  | 'ticket_reply'
+  | 'voice_call';
+
 export interface PortalNotification {
   id: string;
-  recipientRole: 'ADMIN' | 'SPECIALIST';
+  recipientRole: 'ADMIN' | 'SPECIALIST' | 'STUDENT';
   recipientSpecialistId?: string | null;
-  kind: 'session' | 'ticket' | 'ticket_assigned';
+  recipientStudentPseudoId?: string | null;
+  kind: PortalNotificationKind;
   refId: string;
   code: string;
   topic: string;
@@ -53,6 +61,42 @@ export interface PortalNotification {
   message: string;
   read: boolean;
   createdAt: string;
+}
+
+export type VoiceCallStatus =
+  | 'ringing'
+  | 'connected'
+  | 'declined'
+  | 'ended'
+  | 'missed'
+  | 'cancelled';
+
+export interface VoiceCallIceCandidate {
+  candidate: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  from: 'student' | 'specialist';
+  createdAt: string;
+}
+
+export interface VoiceCallRecord {
+  id: string;
+  callCode: string;
+  studentPseudoId: string;
+  identityMode: IdentityMode;
+  studentPublicLabel?: string | null;
+  topic: string;
+  status: VoiceCallStatus;
+  specialistId: string | null;
+  specialistName: string | null;
+  offerSdp?: string | null;
+  answerSdp?: string | null;
+  studentCandidates?: VoiceCallIceCandidate[];
+  specialistCandidates?: VoiceCallIceCandidate[];
+  createdAt: string;
+  answeredAt?: string | null;
+  endedAt?: string | null;
+  reason?: string | null;
 }
 
 export interface ConsentPurposes {
@@ -219,7 +263,12 @@ export interface SessionAttachmentMeta {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  mediaKind: 'image' | 'video';
+  mediaKind: 'image' | 'video' | 'audio';
+  durationSeconds?: number;
+  publicId?: string;
+  secureUrl?: string;
+  resourceType?: 'image' | 'video' | 'raw';
+  deleteToken?: string;
   createdAt: string;
 }
 
@@ -260,6 +309,7 @@ export interface AuditLog {
   id: string;
   actorRole: UserRole;
   actorId: string;
+  actorDisplay?: string;
   action: string;
   targetType: string;
   targetId: string;

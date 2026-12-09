@@ -117,7 +117,7 @@ export async function storeEncryptedAttachment(params: {
   scopeId: string;
   fileName: string;
   mimeType: string;
-  mediaKind: 'image' | 'video';
+  mediaKind: 'image' | 'video' | 'audio';
   rawBytes: Buffer;
 }) {
   const sessionKey = await ensureScopeSessionKey(
@@ -188,9 +188,10 @@ export async function executeNineStepPurge(params: {
   scopeId: string;
   actorRole: UserRole;
   actorId: string;
+  actorDisplay?: string;
   finalTicketStatus?: TicketStatus;
 }): Promise<{ deletedMessagesCount: number; deletedAttachmentsCount: number; purgedAt: string }> {
-  const { store, scopeType, scopeId, actorRole, actorId } = params;
+  const { store, scopeType, scopeId, actorRole, actorId, actorDisplay } = params;
   const nowIso = new Date().toISOString();
 
   if (scopeType === 'session') {
@@ -230,6 +231,7 @@ export async function executeNineStepPurge(params: {
       id: `log_${crypto.randomUUID()}`,
       actorRole,
       actorId,
+      actorDisplay,
       action: 'SESSION_PURGED',
       targetType: 'mc_counseling_sessions',
       targetId: scopeId,
@@ -269,6 +271,7 @@ export async function executeNineStepPurge(params: {
     id: `log_${crypto.randomUUID()}`,
     actorRole,
     actorId,
+    actorDisplay,
     action: 'TICKET_PURGED',
     targetType: 'mc_support_tickets',
     targetId: scopeId,

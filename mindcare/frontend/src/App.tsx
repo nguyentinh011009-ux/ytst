@@ -17,6 +17,7 @@ import { HomePage } from './pages/student/HomePage';
 import { ArticlesPage } from './pages/student/ArticlesPage';
 import { ArticleDetailPage } from './pages/student/ArticleDetailPage';
 import { SupportHubPage } from './pages/student/SupportHubPage';
+import { TicketsPage } from './pages/student/TicketsPage';
 import { SupportChatPage } from './pages/student/SupportChatPage';
 import { SessionRoomPage } from './pages/student/SessionRoomPage';
 import { PrivacyPage } from './pages/student/PrivacyPage';
@@ -212,7 +213,7 @@ function MindCareRoutes() {
           path="/tickets"
           element={
             <Layout>
-              <SupportHubPage />
+              <TicketsPage />
             </Layout>
           }
         />

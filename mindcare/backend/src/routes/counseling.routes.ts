@@ -23,6 +23,7 @@ import {
   storeEncryptedMessage
 } from '../services/purgeService.js';
 import { checkAndTriggerPendingTicketReminder } from '../services/emailReminderService.js';
+import { destroyCloudinaryAssetsServer } from '../services/cloudinaryDestroy.js';
 import type { CounselingSession, SupportTicket, TicketStatus } from '../../../shared/types.js';
 
 export const counselingRouter = Router();
@@ -263,6 +264,7 @@ counselingRouter.post('/sessions/:id/accept', verifyAuthBridge, requireRole('SPE
     id: `log_${crypto.randomUUID()}`,
     actorRole: 'SPECIALIST',
     actorId: spec.id,
+    actorDisplay: spec.fullName,
     action: 'SESSION_ACCEPTED',
     targetType: 'mc_counseling_sessions',
     targetId: session.id,
@@ -303,6 +305,7 @@ counselingRouter.post('/sessions/:id/transfer', verifyAuthBridge, requireRole('S
     id: `log_${crypto.randomUUID()}`,
     actorRole: 'SPECIALIST',
     actorId: req.actor!.specialistId!,
+    actorDisplay: req.actor!.displayName,
     action: 'SESSION_TRANSFERRED',
     targetType: 'mc_counseling_sessions',
     targetId: session.id,
@@ -352,6 +355,20 @@ counselingRouter.post(
       plaintext: parsed.data.content.trim()
     });
 
+    if (req.actor!.role === 'SPECIALIST') {
+      await store.addAuditLog({
+        id: `log_${crypto.randomUUID()}`,
+        actorRole: 'SPECIALIST',
+        actorId: req.actor!.specialistId || req.actor!.uid,
+        actorDisplay: req.actor!.displayName,
+        action: 'SESSION_MESSAGE_SENT',
+        targetType: 'mc_counseling_sessions',
+        targetId: session.id,
+        summary: `Chuyên viên ${req.actor!.displayName} đã gửi phản hồi trong phiên ${session.sessionCode} (nội dung được ẩn bảo mật).`,
+        createdAt: saved.createdAt
+      });
+    }
+
     res.status(201).json({ ok: true, id: saved.id, createdAt: saved.createdAt });
   }
 );
@@ -370,12 +387,24 @@ counselingRouter.post('/sessions/:id/end', verifyAuthBridge, async (req, res) =>
     return res.status(403).json({ error: 'Bạn không có quyền kết thúc phiên này.' });
   }
 
+  const atts = await store.listAttachments('session', session.id);
+  const cloudTargets = atts
+    .filter((a) => Boolean(a.publicId))
+    .map((a) => ({
+      publicId: a.publicId!,
+      resourceType: a.resourceType || (a.mediaKind === 'image' ? 'image' : 'video')
+    }));
+  if (cloudTargets.length > 0) {
+    await destroyCloudinaryAssetsServer(cloudTargets);
+  }
+
   const purgeResult = await executeNineStepPurge({
     store,
     scopeType: 'session',
     scopeId: session.id,
     actorRole: actor.role,
-    actorId: actor.specialistId || actor.studentPseudoId || actor.uid
+    actorId: actor.specialistId || actor.studentPseudoId || actor.uid,
+    actorDisplay: actor.displayName
   });
 
   const updated = await store.getSession(session.id);
@@ -569,6 +598,20 @@ counselingRouter.post(
     }
     await store.saveTicket(ticket);
 
+    if (actor.role === 'SPECIALIST') {
+      await store.addAuditLog({
+        id: `log_${crypto.randomUUID()}`,
+        actorRole: 'SPECIALIST',
+        actorId: actor.specialistId || actor.uid,
+        actorDisplay: actor.displayName,
+        action: 'TICKET_MESSAGE_SENT',
+        targetType: 'mc_support_tickets',
+        targetId: ticket.id,
+        summary: `Chuyên viên ${actor.displayName} đã phản hồi phiếu ${ticket.ticketCode} (nội dung được ẩn bảo mật).`,
+        createdAt: saved.createdAt
+      });
+    }
+
     res.status(201).json({ ok: true, id: saved.id, createdAt: saved.createdAt });
   }
 );
@@ -628,12 +671,24 @@ counselingRouter.patch('/tickets/:id/status', verifyAuthBridge, async (req, res)
   }
 
   if (isTerminalTicketStatus(nextStatus)) {
+    const atts = await store.listAttachments('ticket', ticket.id);
+    const cloudTargets = atts
+      .filter((a) => Boolean(a.publicId))
+      .map((a) => ({
+        publicId: a.publicId!,
+        resourceType: a.resourceType || (a.mediaKind === 'image' ? 'image' : 'video')
+      }));
+    if (cloudTargets.length > 0) {
+      await destroyCloudinaryAssetsServer(cloudTargets);
+    }
+
     const purgeResult = await executeNineStepPurge({
       store,
       scopeType: 'ticket',
       scopeId: ticket.id,
       actorRole: actor.role,
       actorId: actor.specialistId || actor.studentPseudoId || actor.uid,
+      actorDisplay: actor.displayName,
       finalTicketStatus: nextStatus
     });
     const updated = await store.getTicket(ticket.id);
@@ -648,6 +703,7 @@ counselingRouter.patch('/tickets/:id/status', verifyAuthBridge, async (req, res)
     id: `log_${crypto.randomUUID()}`,
     actorRole: actor.role,
     actorId: actor.specialistId || actor.studentPseudoId || actor.uid,
+    actorDisplay: actor.displayName,
     action: 'TICKET_STATUS_UPDATED',
     targetType: 'mc_support_tickets',
     targetId: ticket.id,
@@ -679,6 +735,7 @@ counselingRouter.post('/tickets/:id/transfer', verifyAuthBridge, requireRole('SP
     id: `log_${crypto.randomUUID()}`,
     actorRole: 'SPECIALIST',
     actorId: req.actor!.specialistId!,
+    actorDisplay: req.actor!.displayName,
     action: 'TICKET_TRANSFERRED',
     targetType: 'mc_support_tickets',
     targetId: ticket.id,
@@ -854,3 +911,24 @@ counselingRouter.post(
     res.status(201).json({ ok: true, feedback });
   }
 );
+
+const cloudinaryDestroySchema = z.object({
+  assets: z
+    .array(
+      z.object({
+        publicId: z.string().min(1).max(300),
+        resourceType: z.enum(['image', 'video', 'raw']).default('image')
+      })
+    )
+    .max(100)
+});
+
+counselingRouter.post('/cloudinary/destroy', verifyAuthBridge, async (req, res) => {
+  const parsed = cloudinaryDestroySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Danh sách tệp Cloudinary cần xóa không hợp lệ.' });
+  }
+  const result = await destroyCloudinaryAssetsServer(parsed.data.assets);
+  res.json({ ok: true, ...result });
+});
+

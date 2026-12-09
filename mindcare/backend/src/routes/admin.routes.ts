@@ -13,10 +13,13 @@ import {
   defaultServerEmailTransport
 } from '../services/emailReminderService.js';
 import { getEnv } from '../config/env.js';
+import { executeNineStepPurge } from '../services/purgeService.js';
+import { destroyCloudinaryAssetsServer } from '../services/cloudinaryDestroy.js';
 import {
   MAX_PENDING_EMAIL_THRESHOLD,
   MIN_PENDING_EMAIL_THRESHOLD
 } from '../../../shared/constants.js';
+import type { TicketStatus } from '../../../shared/types.js';
 
 export const adminRouter = Router();
 
@@ -171,6 +174,7 @@ adminRouter.patch('/tickets/:id/assign', async (req, res) => {
     id: `log_${crypto.randomUUID()}`,
     actorRole: 'ADMIN',
     actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName,
     action: 'TICKET_ASSIGNED',
     targetType: 'mc_support_tickets',
     targetId: ticket.id,
@@ -218,6 +222,240 @@ adminRouter.patch('/tickets/:id/assign', async (req, res) => {
         : sendRes.detail
     }
   });
+});
+
+// Metadata-only Ticket Status Update & Permanent Delete (Admin cannot view content)
+const adminTicketStatusSchema = z.object({
+  status: z.enum(['pending', 'assigned', 'in_progress', 'waiting_student', 'resolved', 'closed', 'cancelled'])
+});
+
+adminRouter.patch('/tickets/:id/status', async (req, res) => {
+  const parsed = adminTicketStatusSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Trạng thái phiếu không hợp lệ.' });
+  }
+  const store = getDataStore();
+  const ticket = await store.getTicket(String(req.params.id));
+  if (!ticket) return res.status(404).json({ error: 'Không tìm thấy phiếu.' });
+
+  const nextStatus: TicketStatus = parsed.data.status;
+  if (nextStatus === 'resolved' || nextStatus === 'closed' || nextStatus === 'cancelled') {
+    const atts = await store.listAttachments('ticket', ticket.id);
+    const cloudTargets = atts
+      .filter((a) => Boolean(a.publicId))
+      .map((a) => ({
+        publicId: a.publicId!,
+        resourceType: a.resourceType || (a.mediaKind === 'image' ? 'image' : 'video')
+      }));
+    if (cloudTargets.length > 0) {
+      await destroyCloudinaryAssetsServer(cloudTargets);
+    }
+    const purgeResult = await executeNineStepPurge({
+      store,
+      scopeType: 'ticket',
+      scopeId: ticket.id,
+      actorRole: 'ADMIN',
+      actorId: req.actor!.uid,
+      actorDisplay: req.actor!.displayName,
+      finalTicketStatus: nextStatus
+    });
+    const updated = await store.getTicket(ticket.id);
+    return res.json({ ticket: updated, purgeResult });
+  }
+
+  const nowIso = new Date().toISOString();
+  ticket.status = nextStatus;
+  ticket.updatedAt = nowIso;
+  await store.saveTicket(ticket);
+
+  await store.addAuditLog({
+    id: `log_${crypto.randomUUID()}`,
+    actorRole: 'ADMIN',
+    actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName,
+    action: 'TICKET_STATUS_UPDATED',
+    targetType: 'mc_support_tickets',
+    targetId: ticket.id,
+    summary: `Admin cập nhật trạng thái phiếu ${ticket.ticketCode} -> ${nextStatus}.`,
+    createdAt: nowIso
+  });
+
+  res.json({ ticket });
+});
+
+adminRouter.delete('/tickets/:id', async (req, res) => {
+  const store = getDataStore();
+  const ticket = await store.getTicket(String(req.params.id));
+  if (!ticket) return res.status(404).json({ error: 'Không tìm thấy phiếu.' });
+
+  const atts = await store.listAttachments('ticket', ticket.id);
+  const cloudTargets = atts
+    .filter((a) => Boolean(a.publicId))
+    .map((a) => ({
+      publicId: a.publicId!,
+      resourceType: a.resourceType || (a.mediaKind === 'image' ? 'image' : 'video')
+    }));
+  if (cloudTargets.length > 0) {
+    await destroyCloudinaryAssetsServer(cloudTargets);
+  }
+  await executeNineStepPurge({
+    store,
+    scopeType: 'ticket',
+    scopeId: ticket.id,
+    actorRole: 'ADMIN',
+    actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName,
+    finalTicketStatus: 'closed'
+  });
+  await store.deleteTicket(ticket.id);
+
+  await store.addAuditLog({
+    id: `log_${crypto.randomUUID()}`,
+    actorRole: 'ADMIN',
+    actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName,
+    action: 'TICKET_DELETED_PERMANENTLY',
+    targetType: 'mc_support_tickets',
+    targetId: ticket.id,
+    summary: `Admin xóa vĩnh viễn phiếu ${ticket.ticketCode} và toàn bộ tệp đính kèm liên quan.`,
+    createdAt: new Date().toISOString()
+  });
+
+  res.json({ ok: true });
+});
+
+// Metadata-only 1-1 Counseling Sessions Oversight
+adminRouter.get('/sessions', async (_req, res) => {
+  const store = getDataStore();
+  const sessions = await store.listSessions();
+  res.json({ sessions });
+});
+
+adminRouter.patch('/sessions/:id/assign', async (req, res) => {
+  const parsed = assignTicketSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Thiếu mã chuyên viên được phân công.' });
+  }
+  const store = getDataStore();
+  const [session, specialist] = await Promise.all([
+    store.getSession(String(req.params.id)),
+    store.getSpecialistById(parsed.data.specialistId)
+  ]);
+
+  if (!session) return res.status(404).json({ error: 'Không tìm thấy phiên.' });
+  if (session.isLocked) return res.status(409).json({ error: 'Phiên đã kết thúc và khóa.' });
+  if (!specialist || specialist.status !== 'active') {
+    return res.status(400).json({ error: 'Chuyên viên được chọn không hợp lệ hoặc đang bị khóa.' });
+  }
+
+  const nowIso = new Date().toISOString();
+  session.specialistId = specialist.id;
+  session.specialistName = specialist.fullName;
+  if (session.status === 'waiting_specialist') {
+    session.status = 'active';
+    session.acceptedAt = session.acceptedAt || nowIso;
+  }
+  await store.saveSession(session);
+
+  await store.addAuditLog({
+    id: `log_${crypto.randomUUID()}`,
+    actorRole: 'ADMIN',
+    actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName,
+    action: 'SESSION_ASSIGNED',
+    targetType: 'mc_counseling_sessions',
+    targetId: session.id,
+    summary: `Admin phân công phiên ${session.sessionCode} cho chuyên viên ${specialist.fullName}.`,
+    createdAt: nowIso
+  });
+
+  await store.addPortalNotification({
+    id: `pnoti_${crypto.randomUUID().slice(0, 12)}`,
+    recipientRole: 'SPECIALIST',
+    recipientSpecialistId: specialist.id,
+    kind: 'session',
+    refId: session.id,
+    code: session.sessionCode,
+    topic: session.topic,
+    priority: session.priority,
+    identityMode: session.identityMode,
+    studentPublicLabel: session.studentPublicLabel,
+    title: `Admin đã điều phối phiên 1-1 ${session.sessionCode} cho bạn`,
+    message: `Chủ đề: ${session.topic} · Vui lòng mở Cổng Chuyên viên để tham gia phòng trò chuyện.`,
+    read: false,
+    createdAt: nowIso
+  });
+
+  res.json({ session });
+});
+
+adminRouter.post('/sessions/:id/end', async (req, res) => {
+  const store = getDataStore();
+  const session = await store.getSession(String(req.params.id));
+  if (!session) return res.status(404).json({ error: 'Không tìm thấy phiên.' });
+
+  const atts = await store.listAttachments('session', session.id);
+  const cloudTargets = atts
+    .filter((a) => Boolean(a.publicId))
+    .map((a) => ({
+      publicId: a.publicId!,
+      resourceType: a.resourceType || (a.mediaKind === 'image' ? 'image' : 'video')
+    }));
+  if (cloudTargets.length > 0) {
+    await destroyCloudinaryAssetsServer(cloudTargets);
+  }
+
+  const purgeResult = await executeNineStepPurge({
+    store,
+    scopeType: 'session',
+    scopeId: session.id,
+    actorRole: 'ADMIN',
+    actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName
+  });
+
+  const updated = await store.getSession(session.id);
+  res.json({ session: updated, purgeResult });
+});
+
+adminRouter.delete('/sessions/:id', async (req, res) => {
+  const store = getDataStore();
+  const session = await store.getSession(String(req.params.id));
+  if (!session) return res.status(404).json({ error: 'Không tìm thấy phiên.' });
+
+  const atts = await store.listAttachments('session', session.id);
+  const cloudTargets = atts
+    .filter((a) => Boolean(a.publicId))
+    .map((a) => ({
+      publicId: a.publicId!,
+      resourceType: a.resourceType || (a.mediaKind === 'image' ? 'image' : 'video')
+    }));
+  if (cloudTargets.length > 0) {
+    await destroyCloudinaryAssetsServer(cloudTargets);
+  }
+  await executeNineStepPurge({
+    store,
+    scopeType: 'session',
+    scopeId: session.id,
+    actorRole: 'ADMIN',
+    actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName
+  });
+  await store.deleteSession(session.id);
+
+  await store.addAuditLog({
+    id: `log_${crypto.randomUUID()}`,
+    actorRole: 'ADMIN',
+    actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName,
+    action: 'SESSION_DELETED_PERMANENTLY',
+    targetType: 'mc_counseling_sessions',
+    targetId: session.id,
+    summary: `Admin xóa vĩnh viễn phiên ${session.sessionCode} và toàn bộ tệp đính kèm liên quan.`,
+    createdAt: new Date().toISOString()
+  });
+
+  res.json({ ok: true });
 });
 
 // Settings & consent version management
@@ -286,6 +524,7 @@ adminRouter.put('/settings', async (req, res) => {
     id: `log_${crypto.randomUUID()}`,
     actorRole: 'ADMIN',
     actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName,
     action: 'SETTINGS_UPDATED',
     targetType: 'mc_admin_settings',
     targetId: 'global',
@@ -325,6 +564,7 @@ adminRouter.put('/consent-version', async (req, res) => {
     id: `log_${crypto.randomUUID()}`,
     actorRole: 'ADMIN',
     actorId: req.actor!.uid,
+    actorDisplay: req.actor!.displayName,
     action: 'CONSENT_VERSION_UPDATED',
     targetType: 'mc_consent_versions',
     targetId: version.version,

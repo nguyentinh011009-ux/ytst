@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, FileText, Inbox, MessageSquare, UserCheck } from 'lucide-react';
+import {
+  Bell,
+  CheckCheck,
+  FileText,
+  Inbox,
+  MessageSquare,
+  PhoneCall,
+  UserCheck
+} from 'lucide-react';
 import { mindCareApi } from '../services/api';
 import type { PortalNotification } from '@shared/types';
 
 interface PortalNotificationsBellProps {
-  role: 'ADMIN' | 'SPECIALIST';
+  role: 'ADMIN' | 'SPECIALIST' | 'STUDENT';
   tone?: 'light' | 'dark';
 }
 
 function getKindLabel(kind: PortalNotification['kind']) {
   if (kind === 'session') return 'Yêu cầu chat 1-1';
+  if (kind === 'voice_call') return 'Cuộc gọi thoại';
   if (kind === 'ticket_assigned') return 'Phiếu được điều phối';
+  if (kind === 'ticket_reply') return 'Phản hồi phiếu hỗ trợ';
   return 'Phiếu hỗ trợ mới';
 }
 
@@ -104,8 +114,28 @@ export function PortalNotificationsBell({
     }
     setOpen(false);
 
+    if (role === 'STUDENT') {
+      if (item.kind === 'session') {
+        navigate(item.refId ? `/session/${encodeURIComponent(item.refId)}` : '/support');
+      } else {
+        navigate(item.refId ? `/tickets?ticket=${encodeURIComponent(item.refId)}` : '/tickets');
+      }
+      return;
+    }
+
     if (role === 'ADMIN') {
-      navigate('/admin/tickets');
+      if (item.kind === 'voice_call') {
+        navigate('/admin/tickets?tab=calls');
+      } else if (item.kind === 'session') {
+        navigate('/admin/tickets?tab=sessions');
+      } else {
+        navigate('/admin/tickets');
+      }
+      return;
+    }
+
+    if (item.kind === 'voice_call') {
+      navigate('/chuyen-vien/sessions');
       return;
     }
 
@@ -136,7 +166,7 @@ export function PortalNotificationsBell({
         }}
         aria-expanded={open}
         aria-label={`Hộp thư thông báo (${unreadCount} chưa đọc)`}
-        className={`relative inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+        className={`relative inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
           tone === 'dark'
             ? 'border-white/20 bg-white/10 text-white hover:bg-white/20'
             : 'border-slate-200 bg-white text-slate-700 shadow-xs hover:border-slate-300 hover:bg-slate-50'
@@ -154,14 +184,14 @@ export function PortalNotificationsBell({
       {open && (
         <div
           role="dialog"
-          aria-label="Hộp thư thông báo tiếp nhận"
+          aria-label="Hộp thư thông báo"
           className="absolute right-0 z-50 mt-2 w-[min(92vw,390px)] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xl"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
             <div className="flex items-center gap-2">
               <Inbox className="h-4 w-4 text-[#0062ff]" />
               <span className="font-display text-sm font-bold text-slate-900">
-                Hộp thư tiếp nhận
+                Hộp thư thông báo
               </span>
               <span className="font-mono text-xs text-slate-500 tabular-nums">
                 ({unreadCount} mới)
@@ -187,17 +217,19 @@ export function PortalNotificationsBell({
               <div className="p-8 text-center">
                 <Inbox className="mx-auto h-7 w-7 text-slate-300" />
                 <p className="mt-2 text-xs font-medium text-slate-500">
-                  Chưa có phiếu hay yêu cầu trò chuyện nào mới.
+                  Chưa có thông báo mới nào trong hộp thư.
                 </p>
               </div>
             ) : (
               notifications.map((item) => {
                 const Icon =
-                  item.kind === 'session'
-                    ? MessageSquare
-                    : item.kind === 'ticket_assigned'
-                      ? UserCheck
-                      : FileText;
+                  item.kind === 'voice_call'
+                    ? PhoneCall
+                    : item.kind === 'session'
+                      ? MessageSquare
+                      : item.kind === 'ticket_assigned'
+                        ? UserCheck
+                        : FileText;
                 const identityText =
                   item.identityMode === 'public' && item.studentPublicLabel
                     ? item.studentPublicLabel
@@ -213,7 +245,7 @@ export function PortalNotificationsBell({
                   >
                     <div
                       className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                        item.priority === 'urgent'
+                        item.priority === 'urgent' || item.kind === 'voice_call'
                           ? 'bg-rose-100 text-rose-700'
                           : !item.read
                             ? 'bg-blue-100 text-[#0062ff]'
@@ -249,8 +281,12 @@ export function PortalNotificationsBell({
                         >
                           {getPriorityLabel(item.priority)}
                         </span>
-                        <span>·</span>
-                        <span className="truncate">{identityText}</span>
+                        {role !== 'STUDENT' && (
+                          <>
+                            <span>·</span>
+                            <span className="truncate">{identityText}</span>
+                          </>
+                        )}
                       </div>
                     </div>
                     {!item.read && (

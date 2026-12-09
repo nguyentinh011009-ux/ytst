@@ -122,6 +122,39 @@ export function buildSpecialistAssignmentEmailPayload(params: {
   return { subject, htmlBody };
 }
 
+export function buildStudentTicketReplyEmailPayload(params: {
+  ticketCode: string;
+  eventLabel: string;
+  ticketPortalUrl: string;
+}): { subject: string; htmlBody: string } {
+  const safeCode = escapeHtml(params.ticketCode);
+  const safeEvent = escapeHtml(params.eventLabel);
+  const safeUrl = escapeHtml(params.ticketPortalUrl);
+
+  const subject = `[Tâm lý học đường · THPT Võ Thị Sáu] Cập nhật mới cho phiếu ${params.ticketCode}`;
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px; color: #0f172a; background: #ffffff;">
+      <p style="margin: 0 0 6px; font-size: 11px; font-weight: 700; color: #0062ff; text-transform: uppercase; letter-spacing: 0.08em;">
+        ${escapeHtml(PSYCHOLOGY_PORTAL_FULL_NAME)}
+      </p>
+      <h2 style="margin: 0 0 12px; font-size: 20px; color: #0f172a;">
+        Phiếu hỗ trợ ${safeCode} có cập nhật mới
+      </h2>
+      <p style="line-height: 1.6; margin: 0 0 14px; font-size: 14px;">
+        Chào bạn, phiếu hỗ trợ <strong>${safeCode}</strong> của bạn vừa ghi nhận hoạt động: <strong>${safeEvent}</strong>.
+      </p>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; font-size: 13px; color: #334155;">
+        Để đảm bảo quyền riêng tư tuyệt đối, email này chỉ thông báo trạng thái và hoàn toàn không chứa nội dung trao đổi.
+      </div>
+      <a href="${safeUrl}" style="display: inline-block; background: #0062ff; color: #ffffff; text-decoration: none; padding: 11px 20px; border-radius: 10px; font-weight: 700; font-size: 14px;">
+        Mở mục Phiếu hỗ trợ để xem chi tiết
+      </a>
+    </div>
+  `.trim();
+
+  return { subject, htmlBody };
+}
+
 export async function dispatchEmailViaGasFailover(params: {
   toEmail: string;
   subject: string;

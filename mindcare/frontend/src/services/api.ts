@@ -22,7 +22,9 @@ import type {
   SpecialistStatus,
   SupportTicket,
   TicketPriority,
-  TicketStatus
+  TicketStatus,
+  VoiceCallIceCandidate,
+  VoiceCallRecord
 } from '@shared/types';
 
 export interface HealthStatus {
@@ -131,9 +133,9 @@ async function resolveTransport(): Promise<{
         storeMode: 'direct_firestore' as const,
         firebaseConfigured: true,
         aiConfigured: true,
-        emailConfigured: false,
+        emailConfigured: true,
         allowPreviewAuth: false,
-        attachmentsEnabled: false
+        attachmentsEnabled: true
       }
     };
   })();
@@ -515,31 +517,68 @@ export const mindCareApi = {
     );
   },
 
-  uploadAttachment: async (scopeType: 'session' | 'ticket', scopeId: string, file: File) => {
-    const { mode } = await resolveTransport();
-    if (mode !== 'backend_api') {
-      throw new ApiError(
-        'Tính năng tải tệp đính kèm tạm thời chỉ khả dụng khi có máy chủ API lưu trữ mã hóa.',
-        503
-      );
-    }
-    const token = await getActiveBearerToken();
-    const formData = new FormData();
-    formData.append('file', file);
-    const res = await fetch(
-      `${getMindCareApiBase()}/counseling/attachments/${scopeType}/${encodeURIComponent(scopeId)}`,
-      {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-        body: formData
-      }
+  uploadAttachment: async (
+    scopeType: 'session' | 'ticket',
+    scopeId: string,
+    file: File,
+    options?: { portalHint?: PortalKind; durationSeconds?: number }
+  ) => {
+    const portalHint = options?.portalHint || inferCurrentPortalFromLocation();
+    return firestoreDirect.uploadMediaAttachment({
+      scopeType,
+      scopeId,
+      file,
+      portalHint,
+      durationSeconds: options?.durationSeconds
+    });
+  },
+
+  // Real-time WebRTC Voice Calls
+  createVoiceCall: async (payload: { topic: string; identityMode?: IdentityMode }) => {
+    return firestoreDirect.createVoiceCall(payload);
+  },
+
+  setVoiceCallOffer: async (callId: string, offerSdp: string) => {
+    return firestoreDirect.setVoiceCallOffer(callId, offerSdp);
+  },
+
+  acceptVoiceCall: async (callId: string, answerSdp: string) => {
+    return firestoreDirect.acceptVoiceCall(callId, answerSdp);
+  },
+
+  declineVoiceCall: async (callId: string) => {
+    return firestoreDirect.declineVoiceCall(callId);
+  },
+
+  endVoiceCall: async (
+    callId: string,
+    finalStatus: 'ended' | 'cancelled' | 'missed' = 'ended',
+    portalHint?: PortalKind
+  ) => {
+    return firestoreDirect.endVoiceCall(
+      callId,
+      finalStatus,
+      portalHint || inferCurrentPortalFromLocation()
     );
-    const isJson = res.headers.get('content-type')?.includes('application/json');
-    const data = isJson ? await res.json() : null;
-    if (!res.ok) {
-      throw new ApiError(data?.error || 'Không thể tải tệp lên.', res.status);
-    }
-    return data as { attachmentId: string; messageId: string; mediaKind: 'image' | 'video' };
+  },
+
+  appendVoiceCallIceCandidate: async (
+    callId: string,
+    role: 'student' | 'specialist',
+    candidate: VoiceCallIceCandidate
+  ) => {
+    return firestoreDirect.appendVoiceCallIceCandidate(callId, role, candidate);
+  },
+
+  subscribeVoiceCall: (
+    callId: string,
+    onChange: (call: VoiceCallRecord | null) => void
+  ) => {
+    return firestoreDirect.subscribeVoiceCall(callId, onChange);
+  },
+
+  subscribeIncomingVoiceCalls: (onCalls: (calls: VoiceCallRecord[]) => void) => {
+    return firestoreDirect.subscribeIncomingVoiceCalls(onCalls);
   },
 
   fetchAttachmentObjectUrl: async (attachmentId: string): Promise<{ url: string; mimeType: string }> => {
@@ -681,6 +720,29 @@ export const mindCareApi = {
     return firestoreDirect.listAdminTickets();
   },
 
+  listAdminSessions: async () => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ sessions: CounselingSession[] }>('/admin/sessions');
+    }
+    return firestoreDirect.listAdminSessions();
+  },
+
+  listAdminVoiceCalls: async () => {
+    return firestoreDirect.listAdminVoiceCalls();
+  },
+
+  assignAdminSession: async (sessionId: string, specialistId: string) => {
+    const { mode } = await resolveTransport();
+    if (mode === 'backend_api') {
+      return request<{ session: CounselingSession }>(
+        `/admin/sessions/${encodeURIComponent(sessionId)}/assign`,
+        { method: 'PATCH', body: { specialistId } }
+      );
+    }
+    return firestoreDirect.assignAdminSession(sessionId, specialistId);
+  },
+
   assignAdminTicket: async (ticketId: string, specialistId: string) => {
     const { mode } = await resolveTransport();
     if (mode === 'backend_api') {
@@ -754,18 +816,18 @@ export const mindCareApi = {
     return firestoreDirect.getAdminLogs();
   },
 
-  listPortalNotifications: async (role: 'ADMIN' | 'SPECIALIST') => {
+  listPortalNotifications: async (role: 'ADMIN' | 'SPECIALIST' | 'STUDENT') => {
     const { mode } = await resolveTransport();
-    if (mode === 'backend_api') {
+    if (mode === 'backend_api' && role !== 'STUDENT') {
       const prefix = role === 'ADMIN' ? '/admin' : '/specialist';
       return request<{ notifications: PortalNotification[] }>(`${prefix}/notifications`);
     }
     return firestoreDirect.listPortalNotifications(role);
   },
 
-  markPortalNotificationRead: async (id: string, role: 'ADMIN' | 'SPECIALIST') => {
+  markPortalNotificationRead: async (id: string, role: 'ADMIN' | 'SPECIALIST' | 'STUDENT') => {
     const { mode } = await resolveTransport();
-    if (mode === 'backend_api') {
+    if (mode === 'backend_api' && role !== 'STUDENT') {
       const prefix = role === 'ADMIN' ? '/admin' : '/specialist';
       return request<{ ok: true }>(`${prefix}/notifications/${encodeURIComponent(id)}/read`, {
         method: 'PATCH'
@@ -774,9 +836,9 @@ export const mindCareApi = {
     return firestoreDirect.markPortalNotificationRead(id, role);
   },
 
-  markAllPortalNotificationsRead: async (role: 'ADMIN' | 'SPECIALIST') => {
+  markAllPortalNotificationsRead: async (role: 'ADMIN' | 'SPECIALIST' | 'STUDENT') => {
     const { mode } = await resolveTransport();
-    if (mode === 'backend_api') {
+    if (mode === 'backend_api' && role !== 'STUDENT') {
       const prefix = role === 'ADMIN' ? '/admin' : '/specialist';
       return request<{ ok: true }>(`${prefix}/notifications/read-all`, {
         method: 'POST'
