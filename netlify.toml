@@ -3,6 +3,9 @@
   publish = "_site"
   functions = "netlify/functions"
 
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "CLOUDINARY_CLOUD_NAME,VAPID_SUBJECT,VAPID_PUBLIC_KEY,MINDCARE_ADMIN_EMAILS"
+
 [functions]
   node_bundler = "esbuild"
 
