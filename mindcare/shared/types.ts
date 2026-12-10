@@ -43,7 +43,24 @@ export type PortalNotificationKind =
   | 'ticket'
   | 'ticket_assigned'
   | 'ticket_reply'
-  | 'voice_call';
+  | 'voice_call'
+  | 'emergency_alert';
+
+export interface StudentProfileSnapshot {
+  studentDocId: string;
+  studentCode?: string | null;
+  fullName: string;
+  className?: string | null;
+  dob?: string | null;
+  gender?: string | null;
+  phone?: string | null;
+  parentPhone?: string | null;
+  address?: string | null;
+  height?: string | null;
+  weight?: string | null;
+  bmi?: string | null;
+  linkedEmail?: string | null;
+}
 
 export interface PortalNotification {
   id: string;
@@ -85,10 +102,22 @@ export interface VoiceCallRecord {
   studentPseudoId: string;
   identityMode: IdentityMode;
   studentPublicLabel?: string | null;
+  studentProfile?: StudentProfileSnapshot | null;
   topic: string;
+  priority?: TicketPriority;
+  isEmergency?: boolean;
   status: VoiceCallStatus;
+  dispatchMode?: 'auto' | 'admin';
+  targetSpecialistId?: string | null;
+  targetSpecialistName?: string | null;
+  attemptedSpecialistIds?: string[];
+  currentOfferStartedAt?: string | null;
   specialistId: string | null;
   specialistName: string | null;
+  isOnHold?: boolean;
+  callNotes?: string | null;
+  convertedTicketId?: string | null;
+  durationSeconds?: number | null;
   offerSdp?: string | null;
   answerSdp?: string | null;
   studentCandidates?: VoiceCallIceCandidate[];
@@ -132,6 +161,7 @@ export interface AuthSessionResponse {
   role: UserRole;
   displayName: string;
   studentClassName?: string;
+  studentProfile?: StudentProfileSnapshot | null;
   emailMasked?: string;
   studentPseudoId?: string;
   specialistId?: string;
@@ -202,6 +232,7 @@ export interface CounselingSession {
   studentPseudoId: string;
   identityMode?: IdentityMode;
   studentPublicLabel?: string | null;
+  studentProfile?: StudentProfileSnapshot | null;
   specialistId: string | null;
   specialistName: string | null;
   topic: string;
@@ -226,6 +257,9 @@ export interface SupportTicket {
   studentPseudoId: string;
   identityMode?: IdentityMode;
   studentPublicLabel?: string | null;
+  studentProfile?: StudentProfileSnapshot | null;
+  isEmergencyAlert?: boolean;
+  source?: 'student' | 'session_conversion' | 'voice_call_conversion' | 'ai_emergency_alert';
   topic: string;
   priority: TicketPriority;
   status: TicketStatus;
@@ -234,6 +268,7 @@ export interface SupportTicket {
   isLocked: boolean;
   purgeStatus: PurgeStatus;
   convertedFromSessionId?: string | null;
+  convertedFromCallId?: string | null;
   createdAt: string;
   updatedAt: string;
   acceptedAt: string | null;
@@ -276,6 +311,7 @@ export interface AdminSettings {
   pendingThreshold: number; // 5 to 7, default 5
   reminderCooldownMinutes: number;
   maxReminderEmailsPerDay: number;
+  autoDispatchVoiceCalls?: boolean;
   aiEnabled: boolean;
   aiSystemGuidance: string;
   aiTrainingDataset?: AITrainingEntry[];

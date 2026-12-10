@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PhoneCall,
@@ -10,16 +10,27 @@ import {
   X,
   Loader2,
   ShieldCheck,
-  Radio
+  Radio,
+  Clock,
+  PauseCircle
 } from 'lucide-react';
 import { mindCareApi, ApiError } from '../services/api';
+import { resolveVoiceCallStartRouting } from '../utils/mindcareHelpers';
+import {
+  computeVoiceCallQueueInfo,
+  evaluateCallTimeoutAndRotation,
+  VOICE_CALL_RING_ROTATE_SECONDS,
+  VOICE_CALL_TOTAL_TIMEOUT_SECONDS
+} from '../utils/voiceCallDispatch';
 import { SUPPORT_TOPICS } from '@shared/constants';
-import type { IdentityMode, VoiceCallRecord } from '@shared/types';
+import type { IdentityMode, TicketPriority, VoiceCallRecord } from '@shared/types';
 
 interface VoiceCallModalProps {
   open: boolean;
   defaultTopic?: string;
   defaultIdentityMode?: IdentityMode;
+  defaultPriority?: TicketPriority;
+  isEmergency?: boolean;
   studentPublicLabel?: string;
   onClose: () => void;
 }
@@ -52,30 +63,53 @@ export function VoiceCallModal({
   open,
   defaultTopic,
   defaultIdentityMode = 'anonymous',
+  defaultPriority = 'priority',
+  isEmergency = false,
   studentPublicLabel = 'Học sinh công khai',
   onClose
 }: VoiceCallModalProps) {
   const [phase, setPhase] = useState<CallUiPhase>('checking');
   const [onlineCount, setOnlineCount] = useState<number>(0);
+  const [totalActiveCount, setTotalActiveCount] = useState<number>(0);
   const [topic, setTopic] = useState(defaultTopic || SUPPORT_TOPICS[0]);
   const [identityMode, setIdentityMode] = useState<IdentityMode>(defaultIdentityMode);
+  const [priority, setPriority] = useState<TicketPriority>(
+    isEmergency ? 'urgent' : defaultPriority
+  );
   const [callRecord, setCallRecord] = useState<VoiceCallRecord | null>(null);
+  const [activeCalls, setActiveCalls] = useState<VoiceCallRecord[]>([]);
   const [muted, setMuted] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [remainingOfferSeconds, setRemainingOfferSeconds] = useState(
+    VOICE_CALL_RING_ROTATE_SECONDS
+  );
+  const [remainingTotalSeconds, setRemainingTotalSeconds] = useState(
+    VOICE_CALL_TOTAL_TIMEOUT_SECONDS
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
+  const activeCallsUnsubRef = useRef<(() => void) | null>(null);
   const addedCandidatesRef = useRef<Set<string>>(new Set());
   const remoteDescAppliedRef = useRef(false);
   const activeCallIdRef = useRef<string | null>(null);
+  const callRecordRef = useRef<VoiceCallRecord | null>(null);
+  const rotatingOfferKeyRef = useRef<string | null>(null);
+  const expiringRef = useRef(false);
+
+  callRecordRef.current = callRecord;
 
   const teardownRtc = () => {
     if (unsubRef.current) {
       unsubRef.current();
       unsubRef.current = null;
+    }
+    if (activeCallsUnsubRef.current) {
+      activeCallsUnsubRef.current();
+      activeCallsUnsubRef.current = null;
     }
     if (pcRef.current) {
       try {
@@ -97,7 +131,10 @@ export function VoiceCallModal({
     if (!open) {
       teardownRtc();
       activeCallIdRef.current = null;
+      rotatingOfferKeyRef.current = null;
+      expiringRef.current = false;
       setCallRecord(null);
+      setActiveCalls([]);
       setElapsedSeconds(0);
       setMuted(false);
       setErrorMsg(null);
@@ -106,54 +143,122 @@ export function VoiceCallModal({
 
     setTopic(defaultTopic || SUPPORT_TOPICS[0]);
     setIdentityMode(defaultIdentityMode);
+    setPriority(isEmergency ? 'urgent' : defaultPriority);
     setPhase('checking');
     setErrorMsg(null);
+    rotatingOfferKeyRef.current = null;
+    expiringRef.current = false;
 
     let active = true;
     mindCareApi
       .getAvailability()
       .then((res) => {
         if (!active) return;
-        setOnlineCount(res.onlineCount || 0);
-        setPhase((res.onlineCount || 0) > 0 ? 'setup' : 'offline');
+        const online = res.onlineCount || 0;
+        const total = res.totalActiveCount ?? online;
+        setOnlineCount(online);
+        setTotalActiveCount(total);
+        const routing = resolveVoiceCallStartRouting(online, total);
+        setPhase(routing.allowed ? 'setup' : 'offline');
       })
       .catch(() => {
         if (!active) return;
         setOnlineCount(0);
+        setTotalActiveCount(0);
         setPhase('offline');
       });
 
     return () => {
       active = false;
     };
-  }, [open, defaultTopic, defaultIdentityMode]);
+  }, [open, defaultTopic, defaultIdentityMode, defaultPriority, isEmergency]);
+
+  useEffect(() => {
+    if (phase !== 'ringing') return;
+    const unsubscribeAll = mindCareApi.subscribeActiveVoiceCalls((calls) => {
+      setActiveCalls(calls);
+    });
+    activeCallsUnsubRef.current = unsubscribeAll;
+    return () => {
+      unsubscribeAll();
+      if (activeCallsUnsubRef.current === unsubscribeAll) {
+        activeCallsUnsubRef.current = null;
+      }
+    };
+  }, [phase]);
 
   useEffect(() => {
     if (phase !== 'ringing' && phase !== 'connected') return;
     const startMs = Date.now();
     setElapsedSeconds(0);
+
     const interval = window.setInterval(() => {
-      const sec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
-      setElapsedSeconds(sec);
-      if (phase === 'ringing' && sec >= 45 && activeCallIdRef.current) {
-        const callId = activeCallIdRef.current;
-        void mindCareApi.endVoiceCall(callId, 'missed', 'student').catch(() => {});
-        teardownRtc();
-        activeCallIdRef.current = null;
-        setPhase('missed');
+      const nowMs = Date.now();
+      const currentCall = callRecordRef.current;
+      if (phase === 'connected' && currentCall?.answeredAt) {
+        const ansMs = Date.parse(currentCall.answeredAt);
+        if (Number.isFinite(ansMs)) {
+          setElapsedSeconds(Math.max(0, Math.floor((nowMs - ansMs) / 1000)));
+        } else {
+          setElapsedSeconds(Math.max(0, Math.floor((nowMs - startMs) / 1000)));
+        }
+        return;
+      }
+
+      if (phase === 'ringing' && currentCall) {
+        const timing = evaluateCallTimeoutAndRotation(currentCall, nowMs);
+        setElapsedSeconds(timing.elapsedTotalSeconds);
+        setRemainingOfferSeconds(timing.remainingOfferSeconds);
+        setRemainingTotalSeconds(timing.remainingTotalSeconds);
+
+        if (
+          timing.action === 'expire_missed' &&
+          activeCallIdRef.current &&
+          !expiringRef.current
+        ) {
+          expiringRef.current = true;
+          const callId = activeCallIdRef.current;
+          void mindCareApi.endVoiceCall(callId, 'missed', 'student').catch(() => {});
+          teardownRtc();
+          activeCallIdRef.current = null;
+          setPhase('missed');
+          return;
+        }
+
+        if (timing.action === 'rotate_specialist' && activeCallIdRef.current) {
+          const offerKey = `${currentCall.targetSpecialistId || 'none'}:${
+            currentCall.currentOfferStartedAt || currentCall.createdAt
+          }`;
+          if (rotatingOfferKeyRef.current !== offerKey) {
+            rotatingOfferKeyRef.current = offerKey;
+            void mindCareApi.rotateVoiceCallTarget(activeCallIdRef.current).catch(() => {});
+          }
+        }
+      } else {
+        setElapsedSeconds(Math.max(0, Math.floor((nowMs - startMs) / 1000)));
       }
     }, 1000);
+
     return () => window.clearInterval(interval);
   }, [phase]);
+
+  const queueInfo = useMemo(() => {
+    if (!callRecord) return null;
+    return computeVoiceCallQueueInfo(callRecord, activeCalls, onlineCount);
+  }, [callRecord, activeCalls, onlineCount]);
 
   const handleStartCall = async () => {
     setErrorMsg(null);
     setPhase('checking');
+    rotatingOfferKeyRef.current = null;
+    expiringRef.current = false;
 
     try {
       const { call } = await mindCareApi.createVoiceCall({
         topic,
-        identityMode
+        identityMode,
+        priority: isEmergency ? 'urgent' : priority,
+        isEmergency
       });
       activeCallIdRef.current = call.id;
       setCallRecord(call);
@@ -268,10 +373,6 @@ export function VoiceCallModal({
         setPhase('offline');
         return;
       }
-      if (err instanceof Error && err.message.includes('Trực tuyến')) {
-        setPhase('offline');
-        return;
-      }
       setErrorMsg(
         err instanceof Error ? err.message : 'Không thể thiết lập cuộc gọi thoại lúc này.'
       );
@@ -340,7 +441,7 @@ export function VoiceCallModal({
           <div className="py-10 text-center">
             <Loader2 className="mx-auto h-8 w-8 animate-spin text-[#0062ff]" />
             <p className="mt-3 text-sm font-medium text-slate-700">
-              Đang kiểm tra chuyên viên trực tuyến...
+              Đang kiểm tra chuyên viên &amp; hàng đợi kết nối...
             </p>
           </div>
         )}
@@ -352,8 +453,8 @@ export function VoiceCallModal({
                 {phase === 'declined'
                   ? 'Chuyên viên hiện đang bận và chưa thể nhận cuộc gọi lúc này.'
                   : phase === 'missed'
-                    ? 'Chưa có chuyên viên xác nhận kết nối sau 45 giây.'
-                    : 'Hiện chưa có chuyên viên đang Trực tuyến để nhận cuộc gọi thoại.'}
+                    ? 'Chưa có chuyên viên tiếp nhận sau 180 giây (3 phút xoay vòng kết nối).'
+                    : 'Hiện chưa có chuyên viên khả dụng trong hệ thống để nhận cuộc gọi.'}
               </p>
               <p className="mt-1.5 text-xs leading-relaxed text-amber-900">
                 Bạn có thể trò chuyện ngay với Trợ lý AI hoặc tạo Phiếu hỗ trợ để chuyên viên phản hồi sớm nhất và gửi thông báo tới hộp thư của bạn.
@@ -383,27 +484,58 @@ export function VoiceCallModal({
 
         {phase === 'setup' && (
           <div className="mt-4 space-y-4">
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
-              <Radio className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span>Hiện có {onlineCount} chuyên viên đang Online sẵn sàng nhận cuộc gọi.</span>
-            </div>
+            {onlineCount > 0 ? (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+                <Radio className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>Hiện có {onlineCount} chuyên viên đang Online sẵn sàng nhận cuộc gọi.</span>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <span>
+                  Chuyên viên hiện không Online ({totalActiveCount} chuyên viên khả dụng): hệ thống sẽ tự động đổ chuông tới ứng dụng chuyên viên ngẫu nhiên, chuyển máy mỗi 60 giây trong tối đa 180 giây.
+                </span>
+              </div>
+            )}
 
-            <div>
-              <label htmlFor="vc-topic" className="block text-xs font-bold text-slate-700 uppercase">
-                Chủ đề cuộc gọi
-              </label>
-              <select
-                id="vc-topic"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                {SUPPORT_TOPICS.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="vc-topic" className="block text-xs font-bold text-slate-700 uppercase">
+                  Chủ đề cuộc gọi
+                </label>
+                <select
+                  id="vc-topic"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  {SUPPORT_TOPICS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="vc-priority"
+                  className="block text-xs font-bold text-slate-700 uppercase"
+                >
+                  Mức độ cần hỗ trợ
+                </label>
+                <select
+                  id="vc-priority"
+                  value={isEmergency ? 'urgent' : priority}
+                  disabled={isEmergency}
+                  onChange={(e) => setPriority(e.target.value as TicketPriority)}
+                  className="mt-1.5 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-rose-50"
+                >
+                  <option value="normal">Bình thường</option>
+                  <option value="priority">Ưu tiên</option>
+                  <option value="urgent">Khẩn cấp</option>
+                </select>
+              </div>
             </div>
 
             <div>
@@ -477,13 +609,46 @@ export function VoiceCallModal({
               </p>
               <h3 className="mt-1 font-display text-lg font-bold text-slate-900">
                 {phase === 'ringing'
-                  ? 'Đang đổ chuông · Chờ chuyên viên xác nhận kết nối...'
+                  ? callRecord?.targetSpecialistName
+                    ? `Đang đổ chuông tới ${callRecord.targetSpecialistName}...`
+                    : 'Đang đổ chuông · Điều phối tới chuyên viên...'
                   : `Đang kết nối với ${callRecord?.specialistName || 'Chuyên viên'}`}
               </h3>
               <p className="mt-1 font-mono text-sm font-bold text-[#0062ff] tabular-nums">
                 {formatTimer(elapsedSeconds)}
               </p>
             </div>
+
+            {phase === 'ringing' && queueInfo && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3 text-left text-xs text-slate-700">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                  <span>
+                    Số thứ tự hàng đợi:{' '}
+                    <span className="font-mono font-bold text-[#0062ff] tabular-nums">
+                      #{queueInfo.queuePosition}
+                    </span>{' '}
+                    / {queueInfo.totalRingingCount}
+                  </span>
+                  <span>
+                    Chờ ước tính:{' '}
+                    <span className="font-mono font-bold text-slate-900 tabular-nums">
+                      ~{queueInfo.estimatedWaitMinutes} phút
+                    </span>
+                  </span>
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
+                  Tự động chuyển chuyên viên sau {remainingOfferSeconds}s · Hết hạn chờ sau{' '}
+                  {remainingTotalSeconds}s
+                </p>
+              </div>
+            )}
+
+            {phase === 'connected' && callRecord?.isOnHold && (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+                <PauseCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>Chuyên viên đang giữ máy tạm thời — vui lòng giữ đường dây.</span>
+              </div>
+            )}
 
             <div className="flex items-center justify-center gap-3">
               <button
@@ -550,3 +715,4 @@ export function VoiceCallModal({
     </div>
   );
 }
+

@@ -14,6 +14,7 @@ import { PSYCHOLOGY_PORTAL_FULL_NAME } from '@shared/constants';
 import { useAuth } from '../auth/AuthContext';
 import { PortalNotificationsBell } from './PortalNotificationsBell';
 import { SpecialistCallListener } from './SpecialistCallListener';
+import { OpsPwaControls } from './OpsPwaControls';
 import { SpecialistGuard } from './RoleGuard';
 
 const SPECIALIST_NAV = [
@@ -28,8 +29,10 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <SpecialistGuard>
-      <div className="min-h-screen bg-[#f1f5f9] font-sans lg:grid lg:grid-cols-[260px_1fr]">
+    <>
+      <OpsPwaControls portal="specialist" showControls={false} />
+      <SpecialistGuard>
+        <div className="min-h-screen bg-[#f1f5f9] font-sans lg:grid lg:grid-cols-[260px_1fr]">
         {/* Mobile Header */}
         <header className="yts-admin-sidebar flex items-center justify-between gap-2 px-4 py-3.5 lg:hidden">
           <div className="min-w-0">
@@ -107,7 +110,8 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          <div className="mt-8 border-t border-white/10 pt-4">
+          <div className="mt-8 space-y-3 border-t border-white/10 pt-4">
+            <OpsPwaControls portal="specialist" variant="sidebar" registerPwa={false} />
             <button
               type="button"
               onClick={() => void logoutMindCare()}
@@ -125,13 +129,17 @@ export function SpecialistShell({ children }: { children: React.ReactNode }) {
               <p className="text-xs font-semibold text-slate-500">
                 {PSYCHOLOGY_PORTAL_FULL_NAME} · Cổng Chuyên viên
               </p>
-              <PortalNotificationsBell role="SPECIALIST" />
+              <div className="flex items-center gap-2.5">
+                <OpsPwaControls portal="specialist" registerPwa={false} />
+                <PortalNotificationsBell role="SPECIALIST" />
+              </div>
             </div>
             <SpecialistCallListener />
             {children}
           </div>
         </main>
       </div>
-    </SpecialistGuard>
+      </SpecialistGuard>
+    </>
   );
 }

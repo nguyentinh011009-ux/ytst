@@ -25,6 +25,7 @@ function SupportHubInner() {
 
   const [operatingHoursText, setOperatingHoursText] = useState<string>('');
   const [onlineCount, setOnlineCount] = useState<number>(0);
+  const [totalActiveCount, setTotalActiveCount] = useState<number>(0);
   const [sessions, setSessions] = useState<CounselingSession[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +41,7 @@ function SupportHubInner() {
       ]);
       setOperatingHoursText(availRes.operatingHoursText);
       setOnlineCount(availRes.onlineCount || 0);
+      setTotalActiveCount(availRes.totalActiveCount ?? availRes.onlineCount ?? 0);
       setSessions(sesRes.sessions);
       setTickets(tkRes.tickets);
     } catch (err) {
@@ -82,7 +84,9 @@ function SupportHubInner() {
               <span>
                 {onlineCount > 0
                   ? `${onlineCount} chuyên viên đang Online`
-                  : 'Hiện chưa có chuyên viên Online'}
+                  : totalActiveCount > 0
+                    ? `Tự động đổ chuông (${totalActiveCount} chuyên viên khả dụng)`
+                    : 'Hiện chưa có chuyên viên Online'}
               </span>
             </span>
             {operatingHoursText && (
@@ -264,12 +268,14 @@ function SupportHubInner() {
                 <p className="text-xs text-slate-500">
                   {onlineCount > 0
                     ? `${onlineCount} chuyên viên sẵn sàng nghe máy`
-                    : 'Chưa có chuyên viên Online lúc này'}
+                    : totalActiveCount > 0
+                      ? 'Tự động đổ chuông tới ứng dụng chuyên viên (60s/180s)'
+                      : 'Chưa có chuyên viên Online lúc này'}
                 </p>
               </div>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-slate-600">
-              Khi chuyên viên đang Online, cuộc gọi sẽ đổ chuông và chờ chuyên viên xác nhận kết nối. Nếu chưa có ai trực, hệ thống gợi ý bạn chat AI hoặc tạo phiếu hỗ trợ.
+              Khi bấm gọi, hệ thống xếp hàng đợi theo mức độ ưu tiên và tự động đổ chuông tới chuyên viên (luân chuyển mỗi 60s, tối đa 180s nếu không có ai trực online).
             </p>
             <button
               type="button"

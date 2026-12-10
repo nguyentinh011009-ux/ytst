@@ -79,6 +79,7 @@ export const SEED_ADMIN_SETTINGS: AdminSettings = {
   pendingThreshold: 5,
   reminderCooldownMinutes: 60,
   maxReminderEmailsPerDay: 12,
+  autoDispatchVoiceCalls: true,
   aiEnabled: true,
   aiSystemGuidance:
     'Luôn lắng nghe bình tĩnh, tôn trọng, dùng ngôn ngữ gần gũi với học sinh THPT Võ Thị Sáu. Không chẩn đoán rối loạn tâm thần, không kê đơn thuốc, không phán xét; chủ động đánh giá mức độ để điều phối kết nối chuyên viên 1-1 hoặc hướng dẫn tạo phiếu từng bước.',

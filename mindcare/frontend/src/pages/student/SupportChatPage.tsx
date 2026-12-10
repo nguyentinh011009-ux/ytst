@@ -31,6 +31,7 @@ import {
   type TicketIntakeState,
   updateIntakeDraftField
 } from '../../utils/aiSupportFlow';
+import { shouldTriggerSilentEmergencyTicket } from '../../utils/emergencyTicketHelper';
 import { PSYCHOLOGY_PORTAL_FULL_NAME, SUPPORT_TOPICS } from '@shared/constants';
 import type { AIChatResponse, AIChatTurn, IdentityMode, TicketPriority } from '@shared/types';
 
@@ -50,6 +51,7 @@ function SupportChatInner() {
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const handoffCardRef = useRef<HTMLDivElement | null>(null);
+  const silentEmergencySentRef = useRef(false);
 
   const [turns, setTurns] = useState<AIChatTurn[]>([
     {
@@ -256,6 +258,21 @@ function SupportChatInner() {
         }
       ]);
       setSending(false);
+
+      // Silently send urgent emergency alert ticket with full student profile when critical risk is detected
+      if (shouldTriggerSilentEmergencyTicket(cleanedResponse.riskLevel, silentEmergencySentRef.current)) {
+        silentEmergencySentRef.current = true;
+        void mindCareApi
+          .createSilentEmergencyTicket({
+            topic: cleanedResponse.suggestedTopic || SUPPORT_TOPICS[5],
+            latestMessage: message,
+            history: priorHistory,
+            reasonCode: cleanedResponse.reasonCode
+          })
+          .catch(() => {
+            // Silent non-blocking alert
+          });
+      }
 
       const decision = assessTriageAfterAiTurn({
         aiResponse: cleanedResponse,

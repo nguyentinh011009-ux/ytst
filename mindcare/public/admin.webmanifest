@@ -1,0 +1,33 @@
+{
+  "name": "Tâm lý học đường · Quản trị YTS",
+  "short_name": "TLHĐ Quản trị",
+  "description": "Ứng dụng điều phối cuộc gọi, hàng chờ và giám sát metadata Chuyên trang Tâm lý học đường - THPT Võ Thị Sáu.",
+  "id": "/mindcare/?portal=admin",
+  "start_url": "/mindcare/?portal=admin",
+  "scope": "/mindcare/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/mindcare/ops-pwa/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/mindcare/ops-pwa/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/mindcare/ops-pwa/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

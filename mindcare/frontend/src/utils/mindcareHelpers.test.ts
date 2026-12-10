@@ -92,19 +92,28 @@ test('extractCloudinaryTargets deduplicates publicIds across attachments and mes
   });
 });
 
-test('voice call routing blocks offline state and suggests AI chat or ticket creation', () => {
+test('voice call routing supports offline random specialist ringing and blocks only when no active specialist exists', () => {
   assert.equal(canSpecialistReceiveVoiceCall({ status: 'active', availability: 'online' }), true);
   assert.equal(canSpecialistReceiveVoiceCall({ status: 'active', availability: 'busy' }), false);
   assert.equal(canSpecialistReceiveVoiceCall({ status: 'locked', availability: 'online' }), false);
 
-  const offline = resolveVoiceCallStartRouting(0);
-  assert.equal(offline.allowed, false);
-  if (!offline.allowed) {
-    assert.deepEqual(offline.suggestions, ['ai_chat', 'create_ticket']);
+  const noSpecialists = resolveVoiceCallStartRouting(0, 0);
+  assert.equal(noSpecialists.allowed, false);
+  if (!noSpecialists.allowed) {
+    assert.deepEqual(noSpecialists.suggestions, ['ai_chat', 'create_ticket']);
   }
 
-  const online = resolveVoiceCallStartRouting(2);
+  const offlineRandom = resolveVoiceCallStartRouting(0, 3);
+  assert.equal(offlineRandom.allowed, true);
+  if (offlineRandom.allowed) {
+    assert.equal(offlineRandom.routingMode, 'offline_random_ring');
+  }
+
+  const online = resolveVoiceCallStartRouting(2, 3);
   assert.equal(online.allowed, true);
+  if (online.allowed) {
+    assert.equal(online.routingMode, 'online_direct');
+  }
 });
 
 test('student reply notifications (email & inbox) never expose counseling message text', () => {

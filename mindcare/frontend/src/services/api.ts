@@ -533,9 +533,31 @@ export const mindCareApi = {
     });
   },
 
+  createSilentEmergencyTicket: async (payload: {
+    topic: string;
+    latestMessage: string;
+    history: AIChatTurn[];
+    reasonCode: string;
+  }) => {
+    return firestoreDirect.createSilentEmergencyTicket(payload);
+  },
+
   // Real-time WebRTC Voice Calls
-  createVoiceCall: async (payload: { topic: string; identityMode?: IdentityMode }) => {
+  createVoiceCall: async (payload: {
+    topic: string;
+    identityMode?: IdentityMode;
+    priority?: TicketPriority;
+    isEmergency?: boolean;
+  }) => {
     return firestoreDirect.createVoiceCall(payload);
+  },
+
+  rotateVoiceCallTarget: async (callId: string) => {
+    return firestoreDirect.rotateVoiceCallTarget(callId);
+  },
+
+  dispatchAdminVoiceCall: async (callId: string, specialistId: string) => {
+    return firestoreDirect.dispatchAdminVoiceCall(callId, specialistId);
   },
 
   setVoiceCallOffer: async (callId: string, offerSdp: string) => {
@@ -548,6 +570,22 @@ export const mindCareApi = {
 
   declineVoiceCall: async (callId: string) => {
     return firestoreDirect.declineVoiceCall(callId);
+  },
+
+  transferVoiceCall: async (callId: string, targetSpecialistId: string) => {
+    return firestoreDirect.transferVoiceCall(callId, targetSpecialistId);
+  },
+
+  setVoiceCallHold: async (callId: string, isOnHold: boolean) => {
+    return firestoreDirect.setVoiceCallHold(callId, isOnHold);
+  },
+
+  saveVoiceCallNotes: async (callId: string, notes: string) => {
+    return firestoreDirect.saveVoiceCallNotes(callId, notes);
+  },
+
+  convertVoiceCallToTicket: async (callId: string, notes: string) => {
+    return firestoreDirect.convertVoiceCallToTicket(callId, notes);
   },
 
   endVoiceCall: async (
@@ -577,8 +615,20 @@ export const mindCareApi = {
     return firestoreDirect.subscribeVoiceCall(callId, onChange);
   },
 
+  subscribeActiveVoiceCalls: (onCalls: (calls: VoiceCallRecord[]) => void) => {
+    return firestoreDirect.subscribeActiveVoiceCalls(onCalls);
+  },
+
   subscribeIncomingVoiceCalls: (onCalls: (calls: VoiceCallRecord[]) => void) => {
     return firestoreDirect.subscribeIncomingVoiceCalls(onCalls);
+  },
+
+  subscribePortalNotifications: (
+    role: 'ADMIN' | 'SPECIALIST' | 'STUDENT',
+    opts: { specialistId?: string; studentPseudoId?: string },
+    onUpdate: (notifications: PortalNotification[]) => void
+  ) => {
+    return firestoreDirect.subscribePortalNotifications(role, opts, onUpdate);
   },
 
   fetchAttachmentObjectUrl: async (attachmentId: string): Promise<{ url: string; mimeType: string }> => {

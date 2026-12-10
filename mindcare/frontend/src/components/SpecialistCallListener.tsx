@@ -1,8 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { PhoneCall, PhoneIncoming, PhoneOff, Mic, MicOff } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  PhoneCall,
+  PhoneIncoming,
+  PhoneOff,
+  Radio,
+  ShieldCheck
+} from 'lucide-react';
 import { mindCareApi } from '../services/api';
-import { canSpecialistReceiveVoiceCall } from '../utils/mindcareHelpers';
-import type { Specialist, VoiceCallRecord } from '@shared/types';
+import {
+  isVoiceCallTargetedToSpecialist
+} from '../utils/voiceCallDispatch';
+import {
+  showOpsSystemNotification,
+  startIncomingCallRingtone,
+  stopIncomingCallRingtone,
+  unlockOpsAudio
+} from '../utils/notificationSound';
+import { SpecialistCallWorkspace } from './SpecialistCallWorkspace';
+import type { Specialist, SpecialistAvailability, VoiceCallRecord } from '@shared/types';
 
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [
@@ -11,14 +27,11 @@ const RTC_CONFIG: RTCConfiguration = {
   ]
 };
 
-function formatDuration(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
 export function SpecialistCallListener() {
   const [specialist, setSpecialist] = useState<Specialist | null>(null);
+  const [colleagues, setColleagues] = useState<
+    Array<{ id: string; fullName: string; title: string; availability: SpecialistAvailability }>
+  >([]);
   const [incomingCalls, setIncomingCalls] = useState<VoiceCallRecord[]>([]);
   const [activeCall, setActiveCall] = useState<VoiceCallRecord | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -31,6 +44,7 @@ export function SpecialistCallListener() {
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeCallUnsubRef = useRef<(() => void) | null>(null);
   const addedCandidatesRef = useRef<Set<string>>(new Set());
+  const notifiedCallKeyRef = useRef<string | null>(null);
 
   const teardownRtc = useCallback(() => {
     if (activeCallUnsubRef.current) {
@@ -56,6 +70,7 @@ export function SpecialistCallListener() {
     try {
       const overview = await mindCareApi.getSpecialistOverview();
       setSpecialist(overview.specialist);
+      setColleagues(overview.colleagues || []);
     } catch {
       // Ignore transient poll issues
     }
@@ -69,10 +84,10 @@ export function SpecialistCallListener() {
     return () => window.clearInterval(timer);
   }, [refreshSpecialistProfile]);
 
-  const isEligible = canSpecialistReceiveVoiceCall(specialist);
+  const isActiveSpecialist = Boolean(specialist && specialist.status === 'active');
 
   useEffect(() => {
-    if (!isEligible || activeCall) {
+    if (!isActiveSpecialist || activeCall) {
       setIncomingCalls([]);
       return;
     }
@@ -80,20 +95,65 @@ export function SpecialistCallListener() {
       setIncomingCalls(calls);
     });
     return () => unsubscribe();
-  }, [isEligible, activeCall]);
+  }, [isActiveSpecialist, activeCall]);
 
   useEffect(() => {
     return () => {
+      stopIncomingCallRingtone();
       teardownRtc();
     };
   }, [teardownRtc]);
+
+  const targetedCalls = useMemo(() => {
+    if (!specialist) return [];
+    return incomingCalls.filter((call) => isVoiceCallTargetedToSpecialist(call, specialist));
+  }, [incomingCalls, specialist]);
+
+  const ringingCall = !activeCall ? targetedCalls[0] ?? null : null;
+
+  // Manage looping incoming ringtone + browser OS notification when a targeted call rings
+  useEffect(() => {
+    if (!ringingCall || activeCall) {
+      stopIncomingCallRingtone();
+      return;
+    }
+
+    const isUrgent = Boolean(ringingCall.isEmergency || ringingCall.priority === 'urgent');
+    startIncomingCallRingtone(isUrgent);
+
+    const notifyKey = `${ringingCall.id}:${ringingCall.currentOfferStartedAt || ''}`;
+    if (notifiedCallKeyRef.current !== notifyKey) {
+      notifiedCallKeyRef.current = notifyKey;
+      const callerDisplay =
+        ringingCall.identityMode === 'public' && ringingCall.studentPublicLabel
+          ? ringingCall.studentPublicLabel
+          : isUrgent && ringingCall.studentProfile?.fullName
+            ? `${ringingCall.studentProfile.fullName}`
+            : 'Học sinh ẩn danh';
+      void showOpsSystemNotification({
+        portal: 'specialist',
+        title: isUrgent
+          ? `KHẨN CẤP · Cuộc gọi ${ringingCall.callCode}`
+          : `Cuộc gọi thoại đến (${ringingCall.callCode})`,
+        body: `${callerDisplay} · Chủ đề: ${ringingCall.topic}`,
+        url: '/mindcare/?portal=chuyen-vien',
+        tag: `mc-call-${ringingCall.id}`,
+        requireInteraction: true
+      });
+    }
+
+    return () => {
+      stopIncomingCallRingtone();
+    };
+  }, [ringingCall, activeCall]);
 
   useEffect(() => {
     if (!activeCall || activeCall.status !== 'connected') {
       setElapsedSeconds(0);
       return;
     }
-    const startMs = Date.now();
+    const startMs = Date.parse(activeCall.answeredAt || activeCall.createdAt) || Date.now();
+    setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
     const timer = window.setInterval(() => {
       setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
     }, 1000);
@@ -102,6 +162,8 @@ export function SpecialistCallListener() {
 
   const handleAcceptCall = async (call: VoiceCallRecord) => {
     if (connecting) return;
+    unlockOpsAudio();
+    stopIncomingCallRingtone();
     setError(null);
     setConnecting(true);
 
@@ -215,6 +277,7 @@ export function SpecialistCallListener() {
   };
 
   const handleDeclineCall = async (callId: string) => {
+    stopIncomingCallRingtone();
     setError(null);
     await mindCareApi.declineVoiceCall(callId).catch(() => {});
     setIncomingCalls((prev) => prev.filter((c) => c.id !== callId));
@@ -229,6 +292,24 @@ export function SpecialistCallListener() {
     setMuted(nextMuted);
   };
 
+  const handleToggleHold = async (nextHold: boolean) => {
+    if (!activeCall) return;
+    if (streamRef.current) {
+      streamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = nextHold ? false : !muted;
+      });
+    }
+    await mindCareApi.setVoiceCallHold(activeCall.id, nextHold);
+    setActiveCall((prev) => (prev ? { ...prev, isOnHold: nextHold } : null));
+  };
+
+  const handleTransferCall = async (targetSpecialistId: string) => {
+    if (!activeCall) return;
+    await mindCareApi.transferVoiceCall(activeCall.id, targetSpecialistId);
+    teardownRtc();
+    setActiveCall(null);
+  };
+
   const handleHangup = async () => {
     const callId = activeCall?.id;
     teardownRtc();
@@ -238,7 +319,9 @@ export function SpecialistCallListener() {
     }
   };
 
-  const ringingCall = !activeCall ? incomingCalls[0] : null;
+  const isUrgentRinging = Boolean(
+    ringingCall && (ringingCall.isEmergency || ringingCall.priority === 'urgent')
+  );
 
   return (
     <>
@@ -250,96 +333,114 @@ export function SpecialistCallListener() {
         </div>
       )}
 
+      {/* Centered Incoming Call Popup Dialog for Targeted Specialist */}
       {ringingCall && (
         <div
-          role="alert"
-          className="mc-animate-in mb-5 flex flex-col justify-between gap-4 rounded-2xl border-2 border-[#0062ff] bg-blue-50/95 p-4 shadow-md sm:flex-row sm:items-center"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Cuộc gọi thoại đến cho chuyên viên"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
         >
-          <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 animate-pulse items-center justify-center rounded-xl bg-[#0062ff] text-white">
-              <PhoneIncoming className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-bold tracking-wider text-[#0062ff] uppercase">
-                Cuộc gọi thoại đến ({ringingCall.callCode})
-              </p>
-              <h3 className="mt-0.5 font-display text-base font-bold text-slate-900">
+          <div
+            className={`yts-form-card mc-animate-in w-full max-w-md overflow-hidden border-2 bg-white p-6 shadow-2xl ${
+              isUrgentRinging ? 'border-rose-500' : 'border-[#0062ff]'
+            }`}
+          >
+            <div className="text-center">
+              <div
+                className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full text-white ring-8 ${
+                  isUrgentRinging
+                    ? 'animate-bounce bg-rose-600 ring-rose-100'
+                    : 'animate-pulse bg-[#0062ff] ring-blue-100'
+                }`}
+              >
+                <PhoneIncoming className="h-7 w-7" />
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <span className="font-mono text-xs font-bold text-slate-600 tabular-nums">
+                  {ringingCall.callCode}
+                </span>
+                {isUrgentRinging ? (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white uppercase">
+                    <AlertTriangle className="h-3 w-3" />
+                    <span>Cuộc gọi khẩn cấp</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-[#0062ff] uppercase">
+                    <Radio className="h-3 w-3" />
+                    <span>Cuộc gọi đến</span>
+                  </span>
+                )}
+              </div>
+
+              <h2 className="mt-2 font-display text-xl font-extrabold text-slate-900">
                 {ringingCall.identityMode === 'public' && ringingCall.studentPublicLabel
                   ? ringingCall.studentPublicLabel
-                  : 'Học sinh ẩn danh'}{' '}
-                đang chờ xác nhận kết nối
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-600">Chủ đề: {ringingCall.topic}</p>
-            </div>
-          </div>
+                  : isUrgentRinging && ringingCall.studentProfile?.fullName
+                    ? `${ringingCall.studentProfile.fullName}${
+                        ringingCall.studentProfile.className
+                          ? ` (${ringingCall.studentProfile.className})`
+                          : ''
+                      }`
+                    : 'Học sinh ẩn danh'}
+              </h2>
+              <p className="mt-1 text-sm font-medium text-slate-700">
+                Chủ đề: {ringingCall.topic}
+              </p>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={connecting}
-              onClick={() => void handleDeclineCall(ringingCall.id)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-300 bg-white px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-            >
-              <PhoneOff className="h-4 w-4" />
-              <span>Từ chối</span>
-            </button>
-            <button
-              type="button"
-              disabled={connecting}
-              onClick={() => void handleAcceptCall(ringingCall)}
-              className="yts-btn-success inline-flex min-h-[44px] items-center gap-1.5 px-5 py-2 text-xs font-bold shadow-sm disabled:opacity-50"
-            >
-              <PhoneCall className="h-4 w-4" />
-              <span>{connecting ? 'Đang kết nối...' : 'Xác nhận kết nối'}</span>
-            </button>
+              {(ringingCall.identityMode === 'public' || isUrgentRinging) && (
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-700">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>
+                    {isUrgentRinging
+                      ? 'Mở khóa toàn bộ hồ sơ học sinh YTS khi nhấc máy'
+                      : 'Học sinh cho phép xem hồ sơ công khai khi nhấc máy'}
+                  </span>
+                </p>
+              )}
+            </div>
+
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={connecting}
+                onClick={() => void handleDeclineCall(ringingCall.id)}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+              >
+                <PhoneOff className="h-4 w-4" />
+                <span>Từ chối</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={connecting}
+                onClick={() => void handleAcceptCall(ringingCall)}
+                className="yts-btn-success inline-flex min-h-[48px] items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold shadow-md disabled:opacity-50"
+              >
+                <PhoneCall className="h-4 w-4" />
+                <span>{connecting ? 'Đang kết nối...' : 'Nhấc máy'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
 
+      {/* Full Call-Center Workspace When Connected */}
       {activeCall && activeCall.status === 'connected' && (
-        <div className="mc-animate-in mb-5 flex flex-col justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 shadow-sm sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
-              <PhoneCall className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-emerald-900">
-                Đang gọi thoại ({activeCall.callCode}) ·{' '}
-                <span className="font-mono tabular-nums">{formatDuration(elapsedSeconds)}</span>
-              </p>
-              <p className="text-xs text-emerald-800">
-                {activeCall.identityMode === 'public' && activeCall.studentPublicLabel
-                  ? activeCall.studentPublicLabel
-                  : 'Học sinh ẩn danh'}{' '}
-                · {activeCall.topic}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
-                muted
-                  ? 'border-amber-300 bg-amber-100 text-amber-900'
-                  : 'border-slate-300 bg-white text-slate-700'
-              }`}
-            >
-              {muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-              <span>{muted ? 'Bật mic' : 'Tắt mic'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleHangup()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
-            >
-              <PhoneOff className="h-4 w-4" />
-              <span>Kết thúc cuộc gọi</span>
-            </button>
-          </div>
-        </div>
+        <SpecialistCallWorkspace
+          call={activeCall}
+          elapsedSeconds={elapsedSeconds}
+          muted={muted}
+          colleagues={colleagues}
+          onToggleMute={handleToggleMute}
+          onToggleHold={handleToggleHold}
+          onTransferCall={handleTransferCall}
+          onHangup={handleHangup}
+          onCallUpdated={(updated) => setActiveCall(updated)}
+        />
       )}
     </>
   );
 }
+

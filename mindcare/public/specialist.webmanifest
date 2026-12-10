@@ -1,0 +1,33 @@
+{
+  "name": "Tâm lý học đường · Cổng Chuyên viên",
+  "short_name": "TLHĐ Chuyên viên",
+  "description": "Ứng dụng tiếp nhận cuộc gọi thoại, cảnh báo khẩn và tư vấn học đường dành cho Chuyên viên tâm lý Trường THPT Võ Thị Sáu.",
+  "id": "/mindcare/?portal=chuyen-vien",
+  "start_url": "/mindcare/?portal=chuyen-vien",
+  "scope": "/mindcare/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0062ff",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/mindcare/ops-pwa/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/mindcare/ops-pwa/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/mindcare/ops-pwa/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

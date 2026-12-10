@@ -16,6 +16,7 @@ import { PSYCHOLOGY_PORTAL_FULL_NAME } from '@shared/constants';
 import { useAuth } from '../auth/AuthContext';
 import { resolveYtsRootPath } from '../config/runtime';
 import { PortalNotificationsBell } from './PortalNotificationsBell';
+import { OpsPwaControls } from './OpsPwaControls';
 import { AdminGuard } from './RoleGuard';
 
 const ADMIN_NAV = [
@@ -35,8 +36,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const ytsIndexHref = `${ytsRoot}index.html`;
 
   return (
-    <AdminGuard>
-      <div className="min-h-screen bg-[#f1f5f9] font-sans lg:grid lg:grid-cols-[260px_1fr]">
+    <>
+      <OpsPwaControls portal="admin" showControls={false} />
+      <AdminGuard>
+        <div className="min-h-screen bg-[#f1f5f9] font-sans lg:grid lg:grid-cols-[260px_1fr]">
         {/* Mobile Top Bar */}
         <header className="yts-admin-sidebar flex items-center justify-between gap-2 px-4 py-3.5 lg:hidden">
           <div className="min-w-0">
@@ -119,7 +122,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          <div className="mt-8 border-t border-white/10 pt-4">
+          <div className="mt-8 space-y-3 border-t border-white/10 pt-4">
+            <OpsPwaControls portal="admin" variant="sidebar" registerPwa={false} />
             <button
               type="button"
               onClick={() => void logoutMindCare()}
@@ -137,12 +141,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <p className="text-xs font-semibold text-slate-500">
                 {PSYCHOLOGY_PORTAL_FULL_NAME} · Cổng Quản trị
               </p>
-              <PortalNotificationsBell role="ADMIN" />
+              <div className="flex items-center gap-2.5">
+                <OpsPwaControls portal="admin" registerPwa={false} />
+                <PortalNotificationsBell role="ADMIN" />
+              </div>
             </div>
             {children}
           </div>
         </main>
       </div>
-    </AdminGuard>
+      </AdminGuard>
+    </>
   );
 }

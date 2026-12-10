@@ -97,16 +97,22 @@ export function canSpecialistReceiveVoiceCall(
   return specialist.status === 'active' && specialist.availability === 'online';
 }
 
-export function resolveVoiceCallStartRouting(onlineSpecialistsCount: number):
-  | { allowed: true; status: 'ringing' }
-  | { allowed: false; reason: 'no_specialist_online'; title: string; suggestions: Array<'ai_chat' | 'create_ticket'> } {
+export function resolveVoiceCallStartRouting(
+  onlineSpecialistsCount: number,
+  totalActiveSpecialistsCount: number = onlineSpecialistsCount
+):
+  | { allowed: true; status: 'ringing'; routingMode: 'online_direct' | 'offline_random_ring' }
+  | { allowed: false; reason: 'no_specialist_available'; title: string; suggestions: Array<'ai_chat' | 'create_ticket'> } {
   if (onlineSpecialistsCount > 0) {
-    return { allowed: true, status: 'ringing' };
+    return { allowed: true, status: 'ringing', routingMode: 'online_direct' };
+  }
+  if (totalActiveSpecialistsCount > 0) {
+    return { allowed: true, status: 'ringing', routingMode: 'offline_random_ring' };
   }
   return {
     allowed: false,
-    reason: 'no_specialist_online',
-    title: 'Hiện chưa có chuyên viên đang Trực tuyến để nhận cuộc gọi thoại.',
+    reason: 'no_specialist_available',
+    title: 'Hiện chưa có chuyên viên tâm lý nào khả dụng trong hệ thống.',
     suggestions: ['ai_chat', 'create_ticket']
   };
 }

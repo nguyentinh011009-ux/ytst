@@ -54,6 +54,7 @@ import type {
   Specialist,
   SpecialistAvailability,
   SpecialistStatus,
+  StudentProfileSnapshot,
   SupportTicket,
   TicketPriority,
   TicketStatus,
@@ -88,6 +89,11 @@ import {
   extractCloudinaryTargets,
   resolveVoiceCallStartRouting
 } from '../utils/mindcareHelpers';
+import { buildSilentEmergencyTicketContent } from '../utils/emergencyTicketHelper';
+import {
+  computeVoiceCallQueueInfo,
+  pickRandomSpecialistTarget
+} from '../utils/voiceCallDispatch';
 import {
   destroyCloudinaryAssets,
   uploadMediaToCloudinary
@@ -464,7 +470,12 @@ async function findStudentByEmail(
   email: string,
   getIdToken?: () => Promise<string | null>,
   fallbackDisplayName?: string | null
-): Promise<{ id: string; displayName: string; className?: string } | null> {
+): Promise<{
+  id: string;
+  displayName: string;
+  className?: string;
+  profile: StudentProfileSnapshot;
+} | null> {
   const db = requireDb();
   const candidates = Array.from(new Set([email.trim(), email.trim().toLowerCase()])).filter(Boolean);
   for (const candidate of candidates) {
@@ -479,11 +490,27 @@ async function findStudentByEmail(
         className?: string;
         class?: string;
         lop?: string;
+        studentCode?: string;
+        dob?: string;
+        gender?: string;
+        phone?: string;
+        parentPhone?: string;
+        street?: string;
+        ward?: string;
+        city?: string;
+        height?: string | number;
+        weight?: string | number;
+        linkedEmail?: string;
       };
       const rawName = (data.fullName || data.name || '').trim();
       const rawClass = (data.className || data.class || data.lop || '').trim();
-      const needsKey =
-        rawName.startsWith('U2FsdGVkX1') || rawClass.startsWith('U2FsdGVkX1');
+      const rawPhone = (data.phone || '').trim();
+      const rawParentPhone = (data.parentPhone || '').trim();
+      const rawStreet = (data.street || '').trim();
+      const rawDob = (data.dob || '').trim();
+      const needsKey = [rawName, rawClass, rawPhone, rawParentPhone, rawStreet, rawDob].some((v) =>
+        v.startsWith('U2FsdGVkX1')
+      );
       const masterKey = needsKey ? await ensureYtsMasterKey(getIdToken) : null;
 
       const safeFallbackName =
@@ -493,11 +520,45 @@ async function findStudentByEmail(
 
       const displayName = decryptYtsField(rawName, masterKey, safeFallbackName);
       const className = decryptYtsField(rawClass, masterKey, '');
+      const studentCode = decryptYtsField(data.studentCode || '', masterKey, '');
+      const dob = decryptYtsField(rawDob, masterKey, '');
+      const gender = decryptYtsField(data.gender || '', masterKey, '');
+      const phone = decryptYtsField(rawPhone, masterKey, '');
+      const parentPhone = decryptYtsField(rawParentPhone, masterKey, '');
+      const street = decryptYtsField(rawStreet, masterKey, '');
+      const ward = decryptYtsField(data.ward || '', masterKey, '');
+      const city = decryptYtsField(data.city || '', masterKey, '');
+      const addressParts = [street, ward, city].filter((part) => Boolean(part && part.trim()));
+      const address = addressParts.length > 0 ? addressParts.join(', ') : null;
+
+      const hNum = parseFloat(String(data.height || ''));
+      const wNum = parseFloat(String(data.weight || ''));
+      const bmi =
+        Number.isFinite(hNum) && Number.isFinite(wNum) && hNum > 0 && wNum > 0
+          ? (wNum / Math.pow(hNum / 100, 2)).toFixed(1)
+          : null;
+
+      const profile: StudentProfileSnapshot = {
+        studentDocId: docSnap.id,
+        studentCode: studentCode || null,
+        fullName: displayName,
+        className: className || null,
+        dob: dob || null,
+        gender: gender || null,
+        phone: phone || null,
+        parentPhone: parentPhone || null,
+        address,
+        height: Number.isFinite(hNum) && hNum > 0 ? String(hNum) : null,
+        weight: Number.isFinite(wNum) && wNum > 0 ? String(wNum) : null,
+        bmi,
+        linkedEmail: data.linkedEmail || candidate
+      };
 
       return {
         id: docSnap.id,
         displayName,
-        className: className || undefined
+        className: className || undefined,
+        profile
       };
     }
   }
@@ -993,6 +1054,7 @@ export const firestoreDirect = {
       role: 'STUDENT',
       displayName: student.displayName,
       studentClassName: student.className,
+      studentProfile: student.profile,
       emailMasked: maskEmail(email),
       studentPseudoId,
       consentRequired,
@@ -1532,12 +1594,15 @@ Học sinh: ${sanitizedMessage}`;
         ? formatPublicStudentLabel(student.displayName, student.studentClassName)
         : null;
 
+    const isEmergency = payload.source === 'emergency_escalation' || payload.priority === 'urgent';
     const session: CounselingSession = {
       id,
       sessionCode: `MC-11-${Math.floor(1000 + Math.random() * 9000)}`,
       studentPseudoId: student.studentPseudoId,
       identityMode,
       studentPublicLabel,
+      studentProfile:
+        identityMode === 'public' || isEmergency ? student.studentProfile || null : null,
       specialistId: null,
       specialistName: null,
       topic: payload.topic.trim(),
@@ -1834,6 +1899,12 @@ Học sinh: ${sanitizedMessage}`;
       studentPseudoId: student.studentPseudoId,
       identityMode,
       studentPublicLabel,
+      studentProfile:
+        identityMode === 'public' || payload.priority === 'urgent'
+          ? student.studentProfile || null
+          : null,
+      isEmergencyAlert: payload.priority === 'urgent',
+      source: 'student',
       topic: payload.topic.trim(),
       priority: payload.priority,
       status: 'pending',
@@ -1862,27 +1933,33 @@ Học sinh: ${sanitizedMessage}`;
         {
           recipientRole: 'ADMIN',
           recipientSpecialistId: null,
-          kind: 'ticket',
+          kind: ticket.priority === 'urgent' ? 'emergency_alert' : 'ticket',
           refId: ticket.id,
           code: ticket.ticketCode,
           topic: ticket.topic,
           priority: ticket.priority,
           identityMode,
           studentPublicLabel,
-          title: `Phiếu hỗ trợ mới (${ticket.ticketCode})`,
+          title:
+            ticket.priority === 'urgent'
+              ? `[KHẨN CẤP] Phiếu hỗ trợ mới (${ticket.ticketCode})`
+              : `Phiếu hỗ trợ mới (${ticket.ticketCode})`,
           message: `${studentPublicLabel || 'Học sinh ẩn danh'} vừa gửi phiếu · Chủ đề: ${ticket.topic}`
         },
         {
           recipientRole: 'SPECIALIST',
           recipientSpecialistId: null,
-          kind: 'ticket',
+          kind: ticket.priority === 'urgent' ? 'emergency_alert' : 'ticket',
           refId: ticket.id,
           code: ticket.ticketCode,
           topic: ticket.topic,
           priority: ticket.priority,
           identityMode,
           studentPublicLabel,
-          title: `Phiếu hỗ trợ mới trong hàng chờ (${ticket.ticketCode})`,
+          title:
+            ticket.priority === 'urgent'
+              ? `[CẢNH BÁO KHẨN] Phiếu ưu tiên cao (${ticket.ticketCode})`
+              : `Phiếu hỗ trợ mới trong hàng chờ (${ticket.ticketCode})`,
           message: `${studentPublicLabel || 'Học sinh ẩn danh'} · Chủ đề: ${ticket.topic}`
         }
       ]),
@@ -1894,6 +1971,114 @@ Học sinh: ${sanitizedMessage}`;
       })
     ]);
     return { ticket, reminderTriggered: false };
+  },
+
+  async createSilentEmergencyTicket(payload: {
+    topic: string;
+    latestMessage: string;
+    history: AIChatTurn[];
+    reasonCode: string;
+  }): Promise<{ ticket: SupportTicket }> {
+    const student = await requirePortalSession('student');
+    if (!student.studentPseudoId) throw new Error('Thiếu mã ẩn danh học sinh.');
+    const db = requireDb();
+    const nowIso = new Date().toISOString();
+    const id = randomId('tk_emg');
+    const studentPublicLabel = formatPublicStudentLabel(
+      student.displayName,
+      student.studentClassName
+    );
+    const fullReport = buildSilentEmergencyTicketContent({
+      latestMessage: payload.latestMessage,
+      history: payload.history,
+      reasonCode: payload.reasonCode,
+      studentProfile: student.studentProfile,
+      fallbackDisplayName: student.displayName,
+      fallbackClassName: student.studentClassName
+    });
+
+    const ticket: SupportTicket = {
+      id,
+      ticketCode: `MC-EMG-${Math.floor(1000 + Math.random() * 9000)}`,
+      studentPseudoId: student.studentPseudoId,
+      identityMode: 'public',
+      studentPublicLabel,
+      studentProfile: student.studentProfile || null,
+      isEmergencyAlert: true,
+      source: 'ai_emergency_alert',
+      topic: payload.topic.trim() || SUPPORT_TOPICS[5],
+      priority: 'urgent',
+      status: 'pending',
+      assignedSpecialistId: null,
+      assignedSpecialistName: null,
+      isLocked: false,
+      purgeStatus: 'active_encrypted',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      acceptedAt: null,
+      closedAt: null,
+      purgedAt: null,
+      deletedMessagesCount: 0,
+      deletedAttachmentsCount: 0
+    };
+
+    await setDoc(doc(db, 'mc_support_tickets', id), ticket);
+    await saveEncryptedScopeMessage({
+      scopeType: 'ticket',
+      scopeId: id,
+      senderRole: 'SYSTEM',
+      senderLabel: 'Cảnh báo An toàn AI',
+      plaintext: fullReport
+    });
+
+    await Promise.all([
+      emitPortalNotifications([
+        {
+          recipientRole: 'SPECIALIST',
+          recipientSpecialistId: null,
+          kind: 'emergency_alert',
+          refId: ticket.id,
+          code: ticket.ticketCode,
+          topic: ticket.topic,
+          priority: 'urgent',
+          identityMode: 'public',
+          studentPublicLabel,
+          title: `[CẢNH BÁO KHẨN CẤP] ${studentPublicLabel} (${ticket.ticketCode})`,
+          message: `Trợ lý AI phát hiện tình huống nguy cấp (${payload.reasonCode}). Phiếu đã chuyển thẳng tới mục Cảnh báo của Chuyên viên.`
+        },
+        {
+          recipientRole: 'ADMIN',
+          recipientSpecialistId: null,
+          kind: 'emergency_alert',
+          refId: ticket.id,
+          code: ticket.ticketCode,
+          topic: ticket.topic,
+          priority: 'urgent',
+          identityMode: 'public',
+          studentPublicLabel,
+          title: `[CẢNH BÁO KHẨN CẤP] Phiếu tự động (${ticket.ticketCode})`,
+          message: `AI đã kích hoạt cảnh báo an toàn cho ${studentPublicLabel}. Cần chuyên viên xử lý ngay.`
+        }
+      ]),
+      notifyMainYtsAdmin({
+        kind: 'ticket',
+        code: ticket.ticketCode,
+        topic: ticket.topic,
+        priority: 'urgent',
+        note: `Cảnh báo khẩn tự động từ AI (${payload.reasonCode}) · Kèm hồ sơ học sinh cho chuyên viên.`
+      }),
+      addAuditLogEntry({
+        actorRole: 'STUDENT',
+        actorId: student.studentPseudoId,
+        actorDisplay: studentPublicLabel,
+        action: 'SILENT_EMERGENCY_TICKET_CREATED',
+        targetType: 'mc_support_tickets',
+        targetId: ticket.id,
+        summary: `AI tự động phát hành phiếu cảnh báo khẩn ${ticket.ticketCode} (${payload.reasonCode}).`
+      })
+    ]);
+
+    return { ticket };
   },
 
   async convertSessionToTicket(
@@ -2530,27 +2715,52 @@ Học sinh: ${sanitizedMessage}`;
     return { ticket: updated };
   },
 
-  // Real-time WebRTC Voice Calls (Gọi thoại trực tiếp tới Chuyên viên)
+  // Real-time WebRTC Voice Calls (Gọi thoại trực tiếp + 60s random offline ring + 180s timeout + Admin dispatch)
   async createVoiceCall(payload: {
     topic: string;
     identityMode?: IdentityMode;
-  }): Promise<{ call: VoiceCallRecord; onlineCount: number }> {
+    priority?: TicketPriority;
+    isEmergency?: boolean;
+  }): Promise<{
+    call: VoiceCallRecord;
+    onlineCount: number;
+    routingMode: 'online_direct' | 'offline_random_ring';
+    queuePosition: number;
+    estimatedWaitMinutes: number;
+  }> {
     const student = await requirePortalSession('student');
     if (!student.studentPseudoId) throw new Error('Thiếu mã ẩn danh học sinh.');
-    const avail = await this.getAvailability();
-    const routing = resolveVoiceCallStartRouting(avail.onlineCount);
-    if (!routing.allowed) {
-      throw new DirectPortalAuthError(routing.title, 'NO_SPECIALIST_ONLINE');
-    }
 
     const db = requireDb();
+    const [specSnap, callsSnap, settings] = await Promise.all([
+      getDocs(collection(db, 'mc_specialists')),
+      getDocs(collection(db, 'mc_voice_calls')),
+      getAdminSettingsDoc()
+    ]);
+
+    const activeSpecs = specSnap.docs
+      .map((d) => d.data() as Specialist)
+      .filter((s) => s.status === 'active');
+    const onlineCount = activeSpecs.filter((s) => s.availability === 'online').length;
+    const routing = resolveVoiceCallStartRouting(onlineCount, activeSpecs.length);
+    if (!routing.allowed) {
+      throw new DirectPortalAuthError(routing.title, 'NO_SPECIALIST_AVAILABLE');
+    }
+
+    const existingCalls = callsSnap.docs.map((d) => d.data() as VoiceCallRecord);
+    const pickedTarget = pickRandomSpecialistTarget(activeSpecs, []);
     const nowIso = new Date().toISOString();
     const id = randomId('call');
-    const identityMode: IdentityMode = payload.identityMode || 'anonymous';
+    const identityMode: IdentityMode = payload.isEmergency
+      ? 'public'
+      : payload.identityMode || 'anonymous';
     const studentPublicLabel =
       identityMode === 'public'
         ? formatPublicStudentLabel(student.displayName, student.studentClassName)
         : null;
+    const priority: TicketPriority = payload.isEmergency
+      ? 'urgent'
+      : payload.priority || 'priority';
 
     const call: VoiceCallRecord = {
       id,
@@ -2558,10 +2768,22 @@ Học sinh: ${sanitizedMessage}`;
       studentPseudoId: student.studentPseudoId,
       identityMode,
       studentPublicLabel,
+      studentProfile:
+        identityMode === 'public' || payload.isEmergency ? student.studentProfile || null : null,
       specialistId: null,
       specialistName: null,
+      targetSpecialistId: pickedTarget?.id || null,
+      targetSpecialistName: pickedTarget?.fullName || null,
+      attemptedSpecialistIds: pickedTarget ? [pickedTarget.id] : [],
+      currentOfferStartedAt: nowIso,
+      dispatchMode: settings.autoDispatchVoiceCalls === false ? 'admin' : 'auto',
       topic: payload.topic.trim() || 'Cuộc gọi hỗ trợ tâm lý',
+      priority,
+      isEmergency: Boolean(payload.isEmergency),
       status: 'ringing',
+      isOnHold: false,
+      callNotes: '',
+      convertedTicketId: null,
       offerSdp: null,
       answerSdp: null,
       studentCandidates: [],
@@ -2571,47 +2793,177 @@ Học sinh: ${sanitizedMessage}`;
       endedAt: null
     };
 
+    const queueInfo = computeVoiceCallQueueInfo(call, [...existingCalls, call], onlineCount);
+
     await setDoc(doc(db, 'mc_voice_calls', id), call);
+
+    const routingDesc =
+      routing.routingMode === 'offline_random_ring'
+        ? `Chưa có chuyên viên Online · Đang đổ chuông ngẫu nhiên máy của ${pickedTarget?.fullName || 'chuyên viên'} (60s tự đổi máy).`
+        : `Đang đổ chuông tới ${pickedTarget?.fullName || 'chuyên viên trực tuyến'}.`;
 
     await Promise.all([
       emitPortalNotifications([
         {
           recipientRole: 'ADMIN',
           recipientSpecialistId: null,
-          kind: 'voice_call',
+          kind: call.isEmergency ? 'emergency_alert' : 'voice_call',
           refId: call.id,
           code: call.callCode,
           topic: call.topic,
-          priority: 'priority',
+          priority,
           identityMode,
           studentPublicLabel,
-          title: `Cuộc gọi thoại mới (${call.callCode})`,
-          message: `${studentPublicLabel || 'Học sinh ẩn danh'} vừa khởi tạo cuộc gọi thoại · Chủ đề: ${call.topic}`
+          title: `${call.isEmergency ? '[KHẨN CẤP] ' : ''}Cuộc gọi thoại mới (${call.callCode})`,
+          message: `${studentPublicLabel || 'Học sinh ẩn danh'} · Hàng đợi #${queueInfo.queuePosition} (ước tính ${queueInfo.estimatedWaitMinutes} phút) · ${routingDesc}`
         },
-        {
-          recipientRole: 'SPECIALIST',
-          recipientSpecialistId: null,
-          kind: 'voice_call',
-          refId: call.id,
-          code: call.callCode,
-          topic: call.topic,
-          priority: 'priority',
-          identityMode,
-          studentPublicLabel,
-          title: `Cuộc gọi thoại đến cần xác nhận (${call.callCode})`,
-          message: `${studentPublicLabel || 'Học sinh ẩn danh'} đang gọi thoại · Chủ đề: ${call.topic}`
-        }
+        ...(pickedTarget
+          ? [
+              {
+                recipientRole: 'SPECIALIST' as const,
+                recipientSpecialistId: pickedTarget.id,
+                kind: call.isEmergency ? ('emergency_alert' as const) : ('voice_call' as const),
+                refId: call.id,
+                code: call.callCode,
+                topic: call.topic,
+                priority,
+                identityMode,
+                studentPublicLabel,
+                title: `Cuộc gọi đến cần xác nhận (${call.callCode})`,
+                message: `${studentPublicLabel || 'Học sinh ẩn danh'} đang gọi · Chủ đề: ${call.topic}`
+              }
+            ]
+          : [])
       ]),
       notifyMainYtsAdmin({
         kind: 'voice_call',
         code: call.callCode,
         topic: call.topic,
-        priority: 'priority',
-        note: 'Học sinh vừa bấm gọi thoại trực tiếp đến chuyên viên đang trực.'
+        priority,
+        note: routingDesc
       })
     ]);
 
-    return { call, onlineCount: avail.onlineCount };
+    return {
+      call,
+      onlineCount,
+      routingMode: routing.routingMode,
+      queuePosition: queueInfo.queuePosition,
+      estimatedWaitMinutes: queueInfo.estimatedWaitMinutes
+    };
+  },
+
+  async rotateVoiceCallTarget(callId: string): Promise<{ call: VoiceCallRecord | null; rotated: boolean }> {
+    const db = requireDb();
+    const ref = doc(db, 'mc_voice_calls', callId);
+    const [callSnap, specSnap] = await Promise.all([
+      getDoc(ref),
+      getDocs(collection(db, 'mc_specialists'))
+    ]);
+    if (!callSnap.exists()) return { call: null, rotated: false };
+    const call = callSnap.data() as VoiceCallRecord;
+    if (call.status !== 'ringing') return { call, rotated: false };
+
+    const activeSpecs = specSnap.docs
+      .map((d) => d.data() as Specialist)
+      .filter((s) => s.status === 'active');
+    const attempted = Array.isArray(call.attemptedSpecialistIds) ? call.attemptedSpecialistIds : [];
+    const nextSpec = pickRandomSpecialistTarget(activeSpecs, attempted);
+    if (!nextSpec || nextSpec.id === call.targetSpecialistId) {
+      return { call, rotated: false };
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextAttempted = attempted.includes(nextSpec.id) ? attempted : [...attempted, nextSpec.id];
+    const updated: VoiceCallRecord = {
+      ...call,
+      targetSpecialistId: nextSpec.id,
+      targetSpecialistName: nextSpec.fullName,
+      attemptedSpecialistIds: nextAttempted,
+      currentOfferStartedAt: nowIso
+    };
+    await setDoc(ref, updated);
+
+    await emitPortalNotifications([
+      {
+        recipientRole: 'SPECIALIST',
+        recipientSpecialistId: nextSpec.id,
+        kind: call.isEmergency ? 'emergency_alert' : 'voice_call',
+        refId: call.id,
+        code: call.callCode,
+        topic: call.topic,
+        priority: call.priority || 'priority',
+        identityMode: call.identityMode,
+        studentPublicLabel: call.studentPublicLabel,
+        title: `Điều phối chuông cuộc gọi ${call.callCode}`,
+        message: `Cuộc gọi tự động chuyển tiếp sau 60s · Chủ đề: ${call.topic}`
+      }
+    ]);
+
+    return { call: updated, rotated: true };
+  },
+
+  async dispatchAdminVoiceCall(callId: string, specialistId: string): Promise<{ call: VoiceCallRecord }> {
+    const admin = await requirePortalSession('admin');
+    const db = requireDb();
+    const [callSnap, specSnap] = await Promise.all([
+      getDoc(doc(db, 'mc_voice_calls', callId)),
+      getDoc(doc(db, 'mc_specialists', specialistId))
+    ]);
+    if (!callSnap.exists()) throw new Error('Không tìm thấy cuộc gọi.');
+    if (!specSnap.exists()) throw new Error('Không tìm thấy chuyên viên.');
+    const existing = callSnap.data() as VoiceCallRecord;
+    const specialist = specSnap.data() as Specialist;
+    if (existing.status !== 'ringing') {
+      throw new Error('Chỉ có thể điều phối cuộc gọi đang đổ chuông.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const attempted = Array.isArray(existing.attemptedSpecialistIds)
+      ? existing.attemptedSpecialistIds
+      : [];
+    const nextAttempted = attempted.includes(specialist.id)
+      ? attempted
+      : [...attempted, specialist.id];
+
+    const updated: VoiceCallRecord = {
+      ...existing,
+      dispatchMode: 'admin',
+      targetSpecialistId: specialist.id,
+      targetSpecialistName: specialist.fullName,
+      attemptedSpecialistIds: nextAttempted,
+      currentOfferStartedAt: nowIso
+    };
+    await setDoc(doc(db, 'mc_voice_calls', callId), updated);
+
+    await Promise.all([
+      emitPortalNotifications([
+        {
+          recipientRole: 'SPECIALIST',
+          recipientSpecialistId: specialist.id,
+          kind: existing.isEmergency ? 'emergency_alert' : 'voice_call',
+          refId: existing.id,
+          code: existing.callCode,
+          topic: existing.topic,
+          priority: existing.priority || 'priority',
+          identityMode: existing.identityMode,
+          studentPublicLabel: existing.studentPublicLabel,
+          title: `Admin điều phối cuộc gọi ${existing.callCode} cho bạn`,
+          message: `Chủ đề: ${existing.topic} · Vui lòng nhấc máy xác nhận kết nối.`
+        }
+      ]),
+      addAuditLogEntry({
+        actorRole: 'ADMIN',
+        actorId: admin.emailMasked || 'admin',
+        actorDisplay: admin.displayName,
+        action: 'VOICE_CALL_DISPATCHED',
+        targetType: 'mc_voice_calls',
+        targetId: callId,
+        summary: `Admin điều phối cuộc gọi ${existing.callCode} tới chuyên viên ${specialist.fullName}.`
+      })
+    ]);
+
+    return { call: updated };
   },
 
   async setVoiceCallOffer(callId: string, offerSdp: string): Promise<void> {
@@ -2675,6 +3027,189 @@ Học sinh: ${sanitizedMessage}`;
     });
   },
 
+  async transferVoiceCall(callId: string, targetSpecialistId: string): Promise<{ call: VoiceCallRecord }> {
+    const current = await requirePortalSession('specialist');
+    const db = requireDb();
+    const [callSnap, specSnap] = await Promise.all([
+      getDoc(doc(db, 'mc_voice_calls', callId)),
+      getDoc(doc(db, 'mc_specialists', targetSpecialistId))
+    ]);
+    if (!callSnap.exists()) throw new Error('Không tìm thấy cuộc gọi.');
+    if (!specSnap.exists()) throw new Error('Không tìm thấy chuyên viên nhận chuyển tiếp.');
+    const existing = callSnap.data() as VoiceCallRecord;
+    const targetSpec = specSnap.data() as Specialist;
+    const nowIso = new Date().toISOString();
+    const attempted = Array.isArray(existing.attemptedSpecialistIds)
+      ? existing.attemptedSpecialistIds
+      : [];
+    const updated: VoiceCallRecord = {
+      ...existing,
+      status: 'ringing',
+      specialistId: null,
+      specialistName: null,
+      targetSpecialistId: targetSpec.id,
+      targetSpecialistName: targetSpec.fullName,
+      attemptedSpecialistIds: attempted.includes(targetSpec.id)
+        ? attempted
+        : [...attempted, targetSpec.id],
+      currentOfferStartedAt: nowIso,
+      answerSdp: null,
+      specialistCandidates: []
+    };
+    await setDoc(doc(db, 'mc_voice_calls', callId), updated);
+    await Promise.all([
+      emitPortalNotifications([
+        {
+          recipientRole: 'SPECIALIST',
+          recipientSpecialistId: targetSpec.id,
+          kind: 'voice_call',
+          refId: existing.id,
+          code: existing.callCode,
+          topic: existing.topic,
+          priority: existing.priority || 'priority',
+          identityMode: existing.identityMode,
+          studentPublicLabel: existing.studentPublicLabel,
+          title: `${current.displayName} chuyển tiếp cuộc gọi ${existing.callCode}`,
+          message: `Chủ đề: ${existing.topic} · Vui lòng nhận máy tiếp tục hỗ trợ.`
+        }
+      ]),
+      addAuditLogEntry({
+        actorRole: 'SPECIALIST',
+        actorId: current.specialistId || 'specialist',
+        actorDisplay: current.displayName,
+        action: 'VOICE_CALL_TRANSFERRED',
+        targetType: 'mc_voice_calls',
+        targetId: callId,
+        summary: `${current.displayName} chuyển tiếp cuộc gọi ${existing.callCode} sang ${targetSpec.fullName}.`
+      })
+    ]);
+    return { call: updated };
+  },
+
+  async setVoiceCallHold(callId: string, isOnHold: boolean): Promise<void> {
+    const db = requireDb();
+    await updateDoc(doc(db, 'mc_voice_calls', callId), { isOnHold });
+  },
+
+  async saveVoiceCallNotes(callId: string, notes: string): Promise<void> {
+    await requirePortalSession('specialist');
+    const db = requireDb();
+    await updateDoc(doc(db, 'mc_voice_calls', callId), {
+      callNotes: notes.trim().slice(0, 4000)
+    });
+  },
+
+  async convertVoiceCallToTicket(
+    callId: string,
+    notes: string
+  ): Promise<{ call: VoiceCallRecord; ticket: SupportTicket }> {
+    const specialist = await requirePortalSession('specialist');
+    const db = requireDb();
+    const callRef = doc(db, 'mc_voice_calls', callId);
+    const callSnap = await getDoc(callRef);
+    if (!callSnap.exists()) throw new Error('Không tìm thấy cuộc gọi.');
+    const existing = callSnap.data() as VoiceCallRecord;
+
+    if (existing.convertedTicketId) {
+      const existingTk = await getDoc(doc(db, 'mc_support_tickets', existing.convertedTicketId));
+      if (existingTk.exists()) {
+        return { call: existing, ticket: existingTk.data() as SupportTicket };
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const ticketId = randomId('tk');
+    const priority: TicketPriority = existing.isEmergency
+      ? 'urgent'
+      : existing.priority || 'priority';
+
+    const ticket: SupportTicket = {
+      id: ticketId,
+      ticketCode: `MC-TK-${Math.floor(1000 + Math.random() * 9000)}`,
+      studentPseudoId: existing.studentPseudoId,
+      identityMode: existing.identityMode,
+      studentPublicLabel: existing.studentPublicLabel ?? null,
+      studentProfile:
+        existing.identityMode === 'public' || existing.isEmergency
+          ? existing.studentProfile || null
+          : null,
+      isEmergencyAlert: Boolean(existing.isEmergency),
+      source: 'voice_call_conversion',
+      topic: existing.topic,
+      priority,
+      status: 'in_progress',
+      assignedSpecialistId: specialist.specialistId || null,
+      assignedSpecialistName: specialist.displayName,
+      isLocked: false,
+      purgeStatus: 'active_encrypted',
+      convertedFromCallId: existing.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      acceptedAt: nowIso,
+      closedAt: null,
+      purgedAt: null,
+      deletedMessagesCount: 0,
+      deletedAttachmentsCount: 0
+    };
+
+    await setDoc(doc(db, 'mc_support_tickets', ticketId), ticket);
+
+    const summaryContent = [
+      `Phiếu được lưu từ cuộc gọi thoại ${existing.callCode} (${specialist.displayName} phụ trách).`,
+      notes.trim() ? `\nGhi nhận hỗ trợ qua cuộc gọi:\n${notes.trim()}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    await saveEncryptedScopeMessage({
+      scopeType: 'ticket',
+      scopeId: ticketId,
+      senderRole: 'SPECIALIST',
+      senderLabel: specialist.displayName,
+      plaintext: summaryContent
+    });
+
+    const updatedCall: VoiceCallRecord = {
+      ...existing,
+      callNotes: notes.trim().slice(0, 4000),
+      convertedTicketId: ticketId
+    };
+    await setDoc(callRef, updatedCall);
+
+    await Promise.all([
+      addAuditLogEntry({
+        actorRole: 'SPECIALIST',
+        actorId: specialist.specialistId || 'specialist',
+        actorDisplay: specialist.displayName,
+        action: 'VOICE_CALL_CONVERTED_TO_TICKET',
+        targetType: 'mc_support_tickets',
+        targetId: ticketId,
+        summary: `Chuyên viên ${specialist.displayName} lưu cuộc gọi ${existing.callCode} thành phiếu ${ticket.ticketCode}.`
+      }),
+      emitPortalNotifications([
+        {
+          recipientRole: 'ADMIN',
+          recipientSpecialistId: null,
+          kind: ticket.isEmergencyAlert ? 'emergency_alert' : 'ticket',
+          refId: ticket.id,
+          code: ticket.ticketCode,
+          topic: ticket.topic,
+          priority: ticket.priority,
+          identityMode: ticket.identityMode,
+          studentPublicLabel: ticket.studentPublicLabel,
+          title: `Cuộc gọi ${existing.callCode} đã lưu thành phiếu ${ticket.ticketCode}`,
+          message: `Chuyên viên ${specialist.displayName} tiếp tục theo dõi hỗ trợ qua phiếu.`
+        }
+      ]),
+      notifyStudentTicketActivity({
+        ticket,
+        eventLabel: `Cuộc gọi thoại ${existing.callCode} đã được chuyển thành phiếu ${ticket.ticketCode} để chuyên viên tiếp tục hỗ trợ`
+      })
+    ]);
+
+    return { call: updatedCall, ticket };
+  },
+
   async endVoiceCall(
     callId: string,
     finalStatus: 'ended' | 'cancelled' | 'missed' = 'ended',
@@ -2733,6 +3268,26 @@ Học sinh: ${sanitizedMessage}`;
     });
   },
 
+  subscribeActiveVoiceCalls(
+    onCalls: (calls: VoiceCallRecord[]) => void
+  ): () => void {
+    const db = requireDb();
+    const q = query(
+      collection(db, 'mc_voice_calls'),
+      where('status', 'in', ['ringing', 'connected'])
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as VoiceCallRecord)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        onCalls(list);
+      },
+      () => onCalls([])
+    );
+  },
+
   subscribeIncomingVoiceCalls(
     onCalls: (calls: VoiceCallRecord[]) => void
   ): () => void {
@@ -2747,6 +3302,35 @@ Học sinh: ${sanitizedMessage}`;
         onCalls(list);
       },
       () => onCalls([])
+    );
+  },
+
+  subscribePortalNotifications(
+    role: 'ADMIN' | 'SPECIALIST' | 'STUDENT',
+    opts: { specialistId?: string; studentPseudoId?: string },
+    onUpdate: (notifications: PortalNotification[]) => void
+  ): () => void {
+    const db = requireDb();
+    const q = query(collection(db, 'mc_notifications'), where('recipientRole', '==', role));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as PortalNotification)
+          .filter((item) => {
+            if (role === 'ADMIN') return true;
+            if (role === 'STUDENT') {
+              return Boolean(
+                opts.studentPseudoId && item.recipientStudentPseudoId === opts.studentPseudoId
+              );
+            }
+            return !item.recipientSpecialistId || item.recipientSpecialistId === opts.specialistId;
+          })
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 40);
+        onUpdate(list);
+      },
+      () => {}
     );
   },
 

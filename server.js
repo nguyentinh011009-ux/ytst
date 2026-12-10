@@ -48,6 +48,15 @@ app.use((req, res, next) => {
   next();
 });
 
+// Serve built MindCare SPA at /mindcare before root static fallback
+const mindcareDistDir = path.join(__dirname, 'mindcare', 'dist');
+app.use('/mindcare', express.static(mindcareDistDir, { index: 'index.html' }));
+app.get(/^\/mindcare(?:\/.*)?$/, (req, res, next) => {
+  res.sendFile(path.join(mindcareDistDir, 'index.html'), (err) => {
+    if (err) next();
+  });
+});
+
 // Serve static HTML/CSS/JS files with clean URL extension fallback
 app.use(express.static(path.join(__dirname), {
   extensions: ['html'],

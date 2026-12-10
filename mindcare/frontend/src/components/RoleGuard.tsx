@@ -39,7 +39,6 @@ export function StudentGuard({ children }: { children: React.ReactNode }) {
     authErrorCode,
     firebaseUserEmail,
     setActivePortal,
-    loginWithGoogle,
     logoutMindCare,
     redirectToYtsLogin
   } = useAuth();
@@ -69,10 +68,10 @@ export function StudentGuard({ children }: { children: React.ReactNode }) {
                 Hệ thống Y tế số · Cổng Học sinh
               </p>
               <h1 className="mt-1 font-display text-xl font-bold text-slate-900">
-                Đăng nhập tài khoản học sinh để tiếp tục
+                Đăng nhập qua Cổng Học sinh Y tế số
               </h1>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                Chuyên trang Tâm lý học đường - Trường THPT Võ Thị Sáu (Bà Rịa - Vũng Tàu) sử dụng chung tài khoản Google đã liên kết hồ sơ học sinh tại Phòng Y tế nhà trường.
+                Chuyên trang Tâm lý học đường - Trường THPT Võ Thị Sáu (Bà Rịa - Vũng Tàu) sử dụng đồng bộ tài khoản Học sinh của Hệ thống Y tế số để bảo vệ dữ liệu và hồ sơ của bạn.
               </p>
             </div>
           </div>
@@ -82,7 +81,7 @@ export function StudentGuard({ children }: { children: React.ReactNode }) {
               <p className="font-medium">{authError}</p>
               {isUnlinkedStudent && (
                 <p className="mt-1 text-xs text-rose-800">
-                  Nếu đây là lần đầu bạn đăng nhập Y tế số bằng email này, hãy xác minh Mã học sinh / OTP để liên kết hồ sơ.
+                  Vui lòng hoàn tất xác minh Mã học sinh / OTP tại Cổng đăng nhập Học sinh Y tế số để liên kết hồ sơ.
                 </p>
               )}
             </div>
@@ -91,28 +90,24 @@ export function StudentGuard({ children }: { children: React.ReactNode }) {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => void loginWithGoogle('student')}
-              className="yts-btn-primary inline-flex items-center gap-2.5 px-5 py-2.5 text-sm"
+              onClick={redirectToYtsLogin}
+              className="yts-btn-primary inline-flex min-h-[44px] items-center gap-2.5 px-5 py-2.5 text-sm"
             >
               <LogIn className="h-4 w-4" />
-              <span>Đăng nhập bằng Google</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={redirectToYtsLogin}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              <span>{isUnlinkedStudent ? 'Liên kết hồ sơ tại Login YTS' : 'Xác minh hồ sơ học sinh YTS'}</span>
+              <span>
+                {isUnlinkedStudent
+                  ? 'Liên kết hồ sơ tại Cổng Học sinh YTS'
+                  : 'Đăng nhập qua Cổng Học sinh Y tế số'}
+              </span>
             </button>
 
             {firebaseUserEmail && (
               <button
                 type="button"
                 onClick={() => void logoutMindCare()}
-                className="rounded-xl px-3 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                className="min-h-[44px] rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               >
-                Đổi tài khoản ({firebaseUserEmail})
+                Đăng xuất tài khoản ({firebaseUserEmail})
               </button>
             )}
           </div>

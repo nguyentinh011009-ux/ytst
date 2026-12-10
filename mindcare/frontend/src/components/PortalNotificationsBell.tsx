@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   Bell,
   CheckCheck,
   FileText,
@@ -9,7 +10,9 @@ import {
   PhoneCall,
   UserCheck
 } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
 import { mindCareApi } from '../services/api';
+import { playInboxNotificationSound, showOpsSystemNotification } from '../utils/notificationSound';
 import type { PortalNotification } from '@shared/types';
 
 interface PortalNotificationsBellProps {
@@ -18,6 +21,7 @@ interface PortalNotificationsBellProps {
 }
 
 function getKindLabel(kind: PortalNotification['kind']) {
+  if (kind === 'emergency_alert') return 'Cảnh báo khẩn cấp';
   if (kind === 'session') return 'Yêu cầu chat 1-1';
   if (kind === 'voice_call') return 'Cuộc gọi thoại';
   if (kind === 'ticket_assigned') return 'Phiếu được điều phối';
@@ -49,30 +53,97 @@ export function PortalNotificationsBell({
   tone = 'light'
 }: PortalNotificationsBellProps) {
   const navigate = useNavigate();
+  const { session } = useAuth();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [markingAll, setMarkingAll] = useState(false);
 
+  const hydratedRef = useRef(false);
+  const knownIdsRef = useRef<Set<string>>(new Set());
+
+  const processIncomingSnapshot = useCallback(
+    (nextList: PortalNotification[]) => {
+      if (!hydratedRef.current) {
+        nextList.forEach((n) => knownIdsRef.current.add(n.id));
+        hydratedRef.current = true;
+        setNotifications(nextList);
+        setLoading(false);
+        return;
+      }
+
+      const newlyArrivedUnread = nextList.filter(
+        (n) => !n.read && !knownIdsRef.current.has(n.id)
+      );
+      nextList.forEach((n) => knownIdsRef.current.add(n.id));
+      setNotifications(nextList);
+      setLoading(false);
+
+      // Audio chime & OS notifications are strictly for Specialist & Admin portals
+      if (newlyArrivedUnread.length > 0 && (role === 'SPECIALIST' || role === 'ADMIN')) {
+        const hasUrgent = newlyArrivedUnread.some(
+          (n) => n.priority === 'urgent' || n.kind === 'emergency_alert'
+        );
+        playInboxNotificationSound(hasUrgent);
+
+        const latest = newlyArrivedUnread[0];
+        const portalSlug = role === 'ADMIN' ? 'admin' : 'specialist';
+        const targetUrl =
+          role === 'ADMIN' ? '/mindcare/?portal=admin' : '/mindcare/?portal=chuyen-vien';
+        void showOpsSystemNotification({
+          portal: portalSlug,
+          title: latest.title,
+          body: latest.message,
+          url: targetUrl,
+          tag: `mc-inbox-${latest.id}`,
+          requireInteraction: hasUrgent
+        });
+      }
+    },
+    [role]
+  );
+
   const loadNotifications = useCallback(async () => {
     try {
       const res = await mindCareApi.listPortalNotifications(role);
-      setNotifications(res.notifications || []);
+      processIncomingSnapshot(res.notifications || []);
     } catch {
-      // Ignore transient poll errors silently
-    } finally {
       setLoading(false);
     }
-  }, [role]);
+  }, [role, processIncomingSnapshot]);
 
   useEffect(() => {
+    hydratedRef.current = false;
+    knownIdsRef.current.clear();
+
+    const unsub = mindCareApi.subscribePortalNotifications(
+      role,
+      {
+        specialistId: session?.specialistId,
+        studentPseudoId: session?.studentPseudoId
+      },
+      (items) => {
+        processIncomingSnapshot(items);
+      }
+    );
+
     void loadNotifications();
     const timer = window.setInterval(() => {
       void loadNotifications();
-    }, 20000);
-    return () => window.clearInterval(timer);
-  }, [loadNotifications]);
+    }, 30000);
+
+    return () => {
+      unsub();
+      window.clearInterval(timer);
+    };
+  }, [
+    role,
+    session?.specialistId,
+    session?.studentPseudoId,
+    loadNotifications,
+    processIncomingSnapshot
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -144,6 +215,15 @@ export function PortalNotificationsBell({
         item.refId
           ? `/chuyen-vien/session/${encodeURIComponent(item.refId)}`
           : '/chuyen-vien/sessions'
+      );
+      return;
+    }
+
+    if (item.kind === 'emergency_alert') {
+      navigate(
+        item.refId
+          ? `/chuyen-vien/tickets?tab=alerts&ticketId=${encodeURIComponent(item.refId)}`
+          : '/chuyen-vien/tickets?tab=alerts'
       );
       return;
     }
@@ -223,13 +303,15 @@ export function PortalNotificationsBell({
             ) : (
               notifications.map((item) => {
                 const Icon =
-                  item.kind === 'voice_call'
-                    ? PhoneCall
-                    : item.kind === 'session'
-                      ? MessageSquare
-                      : item.kind === 'ticket_assigned'
-                        ? UserCheck
-                        : FileText;
+                  item.kind === 'emergency_alert'
+                    ? AlertTriangle
+                    : item.kind === 'voice_call'
+                      ? PhoneCall
+                      : item.kind === 'session'
+                        ? MessageSquare
+                        : item.kind === 'ticket_assigned'
+                          ? UserCheck
+                          : FileText;
                 const identityText =
                   item.identityMode === 'public' && item.studentPublicLabel
                     ? item.studentPublicLabel
@@ -240,12 +322,18 @@ export function PortalNotificationsBell({
                     type="button"
                     onClick={() => void handleItemClick(item)}
                     className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50 ${
-                      !item.read ? 'bg-blue-50/45' : 'bg-white'
+                      !item.read
+                        ? item.kind === 'emergency_alert'
+                          ? 'bg-rose-50/75'
+                          : 'bg-blue-50/45'
+                        : 'bg-white'
                     }`}
                   >
                     <div
                       className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                        item.priority === 'urgent' || item.kind === 'voice_call'
+                        item.priority === 'urgent' ||
+                        item.kind === 'voice_call' ||
+                        item.kind === 'emergency_alert'
                           ? 'bg-rose-100 text-rose-700'
                           : !item.read
                             ? 'bg-blue-100 text-[#0062ff]'
@@ -256,7 +344,11 @@ export function PortalNotificationsBell({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold tracking-wide text-[#0062ff] uppercase">
+                        <span
+                          className={`text-[11px] font-bold tracking-wide uppercase ${
+                            item.kind === 'emergency_alert' ? 'text-rose-700' : 'text-[#0062ff]'
+                          }`}
+                        >
                           {getKindLabel(item.kind)}
                         </span>
                         <span className="font-mono text-[11px] text-slate-400 tabular-nums">

@@ -1,11 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FileText, MessageCircle, PhoneCall, Trash2, ShieldAlert } from 'lucide-react';
+import {
+  FileText,
+  MessageCircle,
+  PhoneCall,
+  Trash2,
+  ShieldAlert,
+  AlertTriangle,
+  Radio
+} from 'lucide-react';
 import { RoleGuard } from '../../components/RoleGuard';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { PriorityText, SessionStatusText, TicketStatusText } from '../../components/StatusText';
 import { mindCareApi } from '../../services/api';
+import { computeVoiceCallQueueInfo } from '../../utils/voiceCallDispatch';
 import type {
+  AdminSettings,
   CounselingSession,
   Specialist,
   SupportTicket,
@@ -39,10 +49,15 @@ function AdminTicketsInner() {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [sessions, setSessions] = useState<CounselingSession[]>([]);
   const [voiceCalls, setVoiceCalls] = useState<VoiceCallRecord[]>([]);
+  const [liveActiveCalls, setLiveActiveCalls] = useState<VoiceCallRecord[]>([]);
   const [specialists, setSpecialists] = useState<Specialist[]>([]);
+  const [adminSettings, setAdminSettings] = useState<AdminSettings | null>(null);
+  const [savingAutoDispatch, setSavingAutoDispatch] = useState(false);
+  const [alertsOnly, setAlertsOnly] = useState(false);
 
   const [selectedTicketSpec, setSelectedTicketSpec] = useState<Record<string, string>>({});
   const [selectedSessionSpec, setSelectedSessionSpec] = useState<Record<string, string>>({});
+  const [selectedCallSpec, setSelectedCallSpec] = useState<Record<string, string>>({});
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
 
@@ -52,16 +67,18 @@ function AdminTicketsInner() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [tkRes, sesRes, callRes, spRes] = await Promise.all([
+      const [tkRes, sesRes, callRes, spRes, cfgRes] = await Promise.all([
         mindCareApi.listAdminTickets(),
         mindCareApi.listAdminSessions(),
         mindCareApi.listAdminVoiceCalls(),
-        mindCareApi.listAdminSpecialists()
+        mindCareApi.listAdminSpecialists(),
+        mindCareApi.getAdminSettings()
       ]);
       setTickets(tkRes.tickets);
       setSessions(sesRes.sessions);
       setVoiceCalls(callRes.calls);
       setSpecialists(spRes.specialists.filter((s) => s.status === 'active'));
+      setAdminSettings(cfgRes.settings);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu điều phối.');
     } finally {
@@ -72,6 +89,13 @@ function AdminTicketsInner() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    const unsubscribe = mindCareApi.subscribeActiveVoiceCalls((calls) => {
+      setLiveActiveCalls(calls);
+    });
+    return () => unsubscribe();
+  }, []);
 
   useEffect(() => {
     const paramTab = searchParams.get('tab');
@@ -119,6 +143,73 @@ function AdminTicketsInner() {
       setError(err instanceof Error ? err.message : 'Không thể phân công phiên 1-1.');
     }
   };
+
+  const handleDispatchVoiceCall = async (callId: string) => {
+    const specId = selectedCallSpec[callId];
+    if (!specId) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await mindCareApi.dispatchAdminVoiceCall(callId, specId);
+      setNotice(
+        `Đã điều phối cuộc gọi ${res.call.callCode} tới ${res.call.targetSpecialistName || 'chuyên viên'}.`
+      );
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể điều phối cuộc gọi thoại.');
+    }
+  };
+
+  const handleToggleAutoDispatch = async () => {
+    if (!adminSettings || savingAutoDispatch) return;
+    setSavingAutoDispatch(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const nextValue = !(adminSettings.autoDispatchVoiceCalls ?? true);
+      const res = await mindCareApi.saveAdminSettings({
+        ...adminSettings,
+        autoDispatchVoiceCalls: nextValue
+      });
+      setAdminSettings(res.settings);
+      setNotice(
+        nextValue
+          ? 'Đã bật chế độ: Admin bận · Hệ thống tự động điều phối hàng đợi cuộc gọi.'
+          : 'Đã tắt tự động điều phối mặc định — Admin có thể điều phối thủ công từng cuộc gọi.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể cập nhật chế độ điều phối.');
+    } finally {
+      setSavingAutoDispatch(false);
+    }
+  };
+
+  const onlineSpecialistsCount = useMemo(
+    () => specialists.filter((s) => s.availability === 'online').length,
+    [specialists]
+  );
+
+  const urgentTicketsCount = useMemo(
+    () =>
+      tickets.filter(
+        (t) => !t.isLocked && (t.isEmergencyAlert || t.priority === 'urgent')
+      ).length,
+    [tickets]
+  );
+
+  const displayedTickets = useMemo(() => {
+    if (!alertsOnly) return tickets;
+    return tickets.filter((t) => t.isEmergencyAlert || t.priority === 'urgent');
+  }, [tickets, alertsOnly]);
+
+  const mergedVoiceCalls = useMemo(() => {
+    const map = new Map<string, VoiceCallRecord>();
+    liveActiveCalls.forEach((c) => map.set(c.id, c));
+    voiceCalls.forEach((c) => {
+      if (!map.has(c.id)) map.set(c.id, c);
+    });
+    return Array.from(map.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [liveActiveCalls, voiceCalls]);
 
   const executeConfirmAction = async () => {
     if (!confirmTarget) return;
@@ -207,8 +298,31 @@ function AdminTicketsInner() {
           }`}
         >
           <PhoneCall className="h-4 w-4" />
-          <span>Cuộc gọi thoại ({voiceCalls.length})</span>
+          <span>
+            Cuộc gọi thoại ({mergedVoiceCalls.length}
+            {liveActiveCalls.filter((c) => c.status === 'ringing').length > 0
+              ? ` · ${liveActiveCalls.filter((c) => c.status === 'ringing').length} đang chờ`
+              : ''}
+            )
+          </span>
         </button>
+
+        {activeTab === 'tickets' && (
+          <button
+            type="button"
+            onClick={() => setAlertsOnly((prev) => !prev)}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              alertsOnly
+                ? 'border-rose-600 bg-rose-600 text-white'
+                : urgentTicketsCount > 0
+                  ? 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <AlertTriangle className="h-4 w-4" />
+            <span>Chỉ cảnh báo khẩn ({urgentTicketsCount})</span>
+          </button>
+        )}
       </div>
 
       {error && (
@@ -225,18 +339,29 @@ function AdminTicketsInner() {
       {loading ? (
         <div className="mt-6 h-48 animate-pulse rounded-xl bg-slate-200/70" />
       ) : activeTab === 'tickets' ? (
-        tickets.length === 0 ? (
+        displayedTickets.length === 0 ? (
           <div className="mt-6 rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            Chưa có phiếu hỗ trợ nào trong hệ thống.
+            {alertsOnly
+              ? 'Không có phiếu cảnh báo khẩn cấp nào.'
+              : 'Chưa có phiếu hỗ trợ nào trong hệ thống.'}
           </div>
         ) : (
           <div className="mt-6 space-y-4">
             {/* Mobile cards */}
             <div className="space-y-3 md:hidden">
-              {tickets.map((tk) => (
+              {displayedTickets.map((tk) => (
                 <div key={`m-tk-${tk.id}`} className="yts-form-card space-y-3 p-4 text-sm">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-bold text-slate-700">{tk.ticketCode}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-xs font-bold text-slate-700">
+                        {tk.ticketCode}
+                      </span>
+                      {(tk.isEmergencyAlert || tk.priority === 'urgent') && (
+                        <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white uppercase">
+                          Cảnh báo
+                        </span>
+                      )}
+                    </div>
                     <TicketStatusText status={tk.status} />
                   </div>
                   <p className="font-display font-bold text-slate-900">{tk.topic}</p>
@@ -314,10 +439,17 @@ function AdminTicketsInner() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {tickets.map((tk) => (
+                  {displayedTickets.map((tk) => (
                     <tr key={tk.id}>
                       <td className="px-4 py-3 font-mono text-xs text-slate-700 tabular-nums">
-                        {tk.ticketCode}
+                        <div className="flex items-center gap-1.5">
+                          <span>{tk.ticketCode}</span>
+                          {(tk.isEmergencyAlert || tk.priority === 'urgent') && (
+                            <span className="rounded bg-rose-600 px-1.5 py-0.5 font-sans text-[10px] font-bold text-white uppercase">
+                              Cảnh báo
+                            </span>
+                          )}
+                        </div>
                         <div className="font-sans text-[11px] text-slate-500">
                           {tk.identityMode === 'public' && tk.studentPublicLabel
                             ? tk.studentPublicLabel
@@ -581,49 +713,158 @@ function AdminTicketsInner() {
             </div>
           </div>
         )
-      ) : voiceCalls.length === 0 ? (
-        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Chưa có cuộc gọi thoại nào được ghi nhận.
-        </div>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <table className="yts-admin-table min-w-[720px] text-sm">
-            <thead>
-              <tr>
-                <th>Mã cuộc gọi</th>
-                <th>Chủ đề &amp; Học sinh</th>
-                <th>Trạng thái</th>
-                <th>Chuyên viên tiếp nhận</th>
-                <th>Thời gian</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {voiceCalls.map((call) => (
-                <tr key={call.id}>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-700 tabular-nums">
-                    {call.callCode}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{call.topic}</div>
-                    <div className="text-xs text-slate-500">
-                      {call.identityMode === 'public' && call.studentPublicLabel
-                        ? call.studentPublicLabel
-                        : 'Học sinh ẩn danh'}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs font-semibold text-slate-800">
-                    {getVoiceCallStatusLabel(call.status)}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-700">
-                    {call.specialistName || 'Chưa tiếp nhận'}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums">
-                    {new Date(call.createdAt).toLocaleString('vi-VN')}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mt-6 space-y-5">
+          {/* Live Voice Call Dispatch Console */}
+          <div className="yts-form-card flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+            <div>
+              <div className="flex items-center gap-2">
+                <Radio className="h-4 w-4 text-[#0062ff]" />
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Điều phối hàng đợi cuộc gọi thoại
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-600">
+                Khi có nhiều cuộc gọi cùng lúc, Admin có thể phân công trực tiếp chuyên viên hoặc bật chế độ tự động xếp hàng đợi &amp; ước tính thời gian chờ.
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
+                {specialists.map((sp) => (
+                  <span
+                    key={sp.id}
+                    className={`rounded-lg border px-2 py-0.5 font-semibold ${
+                      sp.availability === 'online'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                        : sp.availability === 'busy'
+                          ? 'border-amber-200 bg-amber-50 text-amber-800'
+                          : 'border-slate-200 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    {sp.fullName} ({sp.availability})
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={savingAutoDispatch || !adminSettings}
+              onClick={() => void handleToggleAutoDispatch()}
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition disabled:opacity-50 ${
+                (adminSettings?.autoDispatchVoiceCalls ?? true)
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <span>
+                {(adminSettings?.autoDispatchVoiceCalls ?? true)
+                  ? 'Admin bận · Đang bật tự động điều phối'
+                  : 'Đang tắt tự động điều phối'}
+              </span>
+            </button>
+          </div>
+
+          {mergedVoiceCalls.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+              Chưa có cuộc gọi thoại nào được ghi nhận.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <table className="yts-admin-table min-w-[920px] text-sm">
+                <thead>
+                  <tr>
+                    <th>Mã &amp; Hàng đợi</th>
+                    <th>Chủ đề &amp; Học sinh</th>
+                    <th>Trạng thái</th>
+                    <th>Chuyên viên / Đổ chuông</th>
+                    <th>Điều phối nhanh</th>
+                    <th>Thời gian</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {mergedVoiceCalls.map((call) => {
+                    const qInfo =
+                      call.status === 'ringing'
+                        ? computeVoiceCallQueueInfo(call, liveActiveCalls, onlineSpecialistsCount)
+                        : null;
+                    return (
+                      <tr key={call.id}>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-700 tabular-nums">
+                          <div>{call.callCode}</div>
+                          {qInfo && (
+                            <div className="mt-0.5 font-sans text-[11px] font-bold text-[#0062ff]">
+                              STT #{qInfo.queuePosition} · Chờ ~{qInfo.estimatedWaitMinutes} phút
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-1.5 font-medium text-slate-900">
+                            <span>{call.topic}</span>
+                            {(call.isEmergency || call.priority === 'urgent') && (
+                              <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white uppercase">
+                                Khẩn
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {call.identityMode === 'public' && call.studentPublicLabel
+                              ? call.studentPublicLabel
+                              : 'Học sinh ẩn danh'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs font-semibold text-slate-800">
+                          {getVoiceCallStatusLabel(call.status)}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-700">
+                          {call.specialistName
+                            ? call.specialistName
+                            : call.targetSpecialistName
+                              ? `Đổ chuông: ${call.targetSpecialistName}`
+                              : 'Chưa tiếp nhận'}
+                        </td>
+                        <td className="px-4 py-3">
+                          {call.status === 'ringing' ? (
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={selectedCallSpec[call.id] || ''}
+                                onChange={(e) =>
+                                  setSelectedCallSpec((prev) => ({
+                                    ...prev,
+                                    [call.id]: e.target.value
+                                  }))
+                                }
+                                aria-label={`Chọn chuyên viên cho cuộc gọi ${call.callCode}`}
+                                className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                              >
+                                <option value="">Chọn...</option>
+                                {specialists.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.fullName} ({s.availability})
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={!selectedCallSpec[call.id]}
+                                onClick={() => void handleDispatchVoiceCall(call.id)}
+                                className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                              >
+                                Điều phối
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums">
+                          {new Date(call.createdAt).toLocaleString('vi-VN')}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

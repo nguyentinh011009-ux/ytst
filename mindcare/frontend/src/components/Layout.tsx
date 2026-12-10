@@ -25,7 +25,7 @@ function isSupportHubActive(pathname: string): boolean {
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { session, logoutMindCare, loginWithGoogle } = useAuth();
+  const { session, logoutMindCare, redirectToYtsLogin } = useAuth();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const ytsIndexHref = `${resolveYtsRootPath()}index.html`;
@@ -125,7 +125,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ) : (
               <button
                 type="button"
-                onClick={() => void loginWithGoogle('student')}
+                onClick={redirectToYtsLogin}
                 className="yts-btn-primary min-h-[40px] shrink-0 whitespace-nowrap px-4 py-2 text-sm"
               >
                 Đăng nhập YTS
@@ -205,11 +205,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => {
                     setMobileOpen(false);
-                    void loginWithGoogle('student');
+                    redirectToYtsLogin();
                   }}
                   className="yts-btn-primary mt-1 min-h-[44px] px-4 py-2.5 text-sm"
                 >
-                  Đăng nhập Google YTS
+                  Đăng nhập Học sinh YTS
                 </button>
               )}
             </nav>

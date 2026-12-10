@@ -19,6 +19,7 @@ import { SessionStatusText } from '../../components/StatusText';
 import { AttachmentViewer } from '../../components/AttachmentViewer';
 import { VoiceRecorderControl } from '../../components/VoiceRecorderControl';
 import { VoiceCallModal } from '../../components/VoiceCallModal';
+import { StudentProfileCard } from '../../components/StudentProfileCard';
 import { mindCareApi, type PurgeSummaryResponse } from '../../services/api';
 import { useAuth } from '../../auth/AuthContext';
 import { formatStudentPublicLabel } from '../../utils/aiSupportFlow';
@@ -284,6 +285,19 @@ function SessionRoomInner({ portal }: { portal: PortalKind }) {
             ? `Chuyên viên phụ trách: ${session.specialistName}`
             : 'Yêu cầu kết nối đã được chuyển tới hàng chờ chuyên viên đang trực.'}
         </p>
+
+        {portal === 'specialist' && (
+          <div className="mt-3">
+            <StudentProfileCard
+              compact
+              profile={session.studentProfile}
+              identityMode={session.identityMode}
+              isEmergency={
+                session.priority === 'urgent' || session.source === 'emergency_escalation'
+              }
+            />
+          </div>
+        )}
       </div>
 
       {/* Live Waiting / Connected Status Bar inside 1-1 Session */}

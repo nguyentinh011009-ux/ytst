@@ -51,6 +51,7 @@ function AdminSettingsInner() {
         pendingThreshold: settings.pendingThreshold,
         reminderCooldownMinutes: settings.reminderCooldownMinutes,
         maxReminderEmailsPerDay: settings.maxReminderEmailsPerDay,
+        autoDispatchVoiceCalls: settings.autoDispatchVoiceCalls ?? true,
         aiEnabled: settings.aiEnabled,
         aiSystemGuidance: settings.aiSystemGuidance,
         aiTrainingDataset: cleanedTraining,
@@ -241,6 +242,17 @@ function AdminSettingsInner() {
                 className="h-4 w-4 rounded border-slate-300"
               />
               <span>Cho phép gửi ảnh/video tạm thời trong phiên & phiếu</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-800">
+              <input
+                type="checkbox"
+                checked={settings.autoDispatchVoiceCalls ?? true}
+                onChange={(e) =>
+                  setSettings({ ...settings, autoDispatchVoiceCalls: e.target.checked })
+                }
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              <span>Tự động điều phối hàng đợi cuộc gọi thoại khi Admin bận</span>
             </label>
           </div>
 
