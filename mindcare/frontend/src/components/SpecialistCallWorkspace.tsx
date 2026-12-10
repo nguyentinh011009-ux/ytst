@@ -11,16 +11,21 @@ import {
   PhoneCall,
   PhoneOff,
   PlayCircle,
-  Save
+  Save,
+  Volume2,
+  Wifi
 } from 'lucide-react';
 import { mindCareApi } from '../services/api';
 import { StudentProfileCard } from './StudentProfileCard';
+import type { RtcAudioHealthSummary } from '../utils/webrtcAudio';
 import type { SpecialistAvailability, VoiceCallRecord } from '@shared/types';
 
 interface SpecialistCallWorkspaceProps {
   call: VoiceCallRecord;
   elapsedSeconds: number;
   muted: boolean;
+  rtcHealth?: RtcAudioHealthSummary;
+  onPlayRemoteAudio?: () => Promise<void>;
   colleagues: Array<{
     id: string;
     fullName: string;
@@ -44,6 +49,8 @@ export function SpecialistCallWorkspace({
   call,
   elapsedSeconds,
   muted,
+  rtcHealth,
+  onPlayRemoteAudio,
   colleagues,
   onToggleMute,
   onToggleHold,
@@ -214,6 +221,36 @@ export function SpecialistCallWorkspace({
       </div>
 
       <div className="space-y-4 p-5">
+        {rtcHealth && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+              rtcHealth.status === 'audio_ready'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                : rtcHealth.status === 'nat_blocked' || rtcHealth.status === 'autoplay_blocked'
+                  ? 'border-amber-300 bg-amber-50 text-amber-950'
+                  : 'border-blue-200 bg-blue-50/70 text-slate-800'
+            }`}
+          >
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 font-semibold">
+                <Wifi className="h-4 w-4 shrink-0" />
+                <span>{rtcHealth.label}</span>
+              </div>
+              {rtcHealth.hint && <p className="text-[11px] opacity-90">{rtcHealth.hint}</p>}
+            </div>
+            {rtcHealth.showPlayAudioButton && onPlayRemoteAudio && (
+              <button
+                type="button"
+                onClick={() => void onPlayRemoteAudio()}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0062ff] px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+                <span>Bật loa nghe</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {errorMsg && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-800">
             {errorMsg}

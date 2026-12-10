@@ -1,7 +1,9 @@
-const CACHE_NAME = 'mc-ops-pwa-v2';
+const CACHE_NAME = 'mc-ops-pwa-v3';
 const PRECACHE_URLS = [
-  '/mindcare/ops-pwa/pwa-192x192.png',
-  '/mindcare/ops-pwa/pwa-512x512.png',
+  '/mindcare/ops-pwa/pwa-192x192.png?v=3',
+  '/mindcare/ops-pwa/pwa-512x512.png?v=3',
+  '/mindcare/ops-pwa/pwa-maskable-512x512.png?v=3',
+  '/mindcare/ops-pwa/apple-touch-icon-180x180.png?v=3',
   '/mindcare/specialist.webmanifest',
   '/mindcare/admin.webmanifest'
 ];
@@ -91,8 +93,8 @@ self.addEventListener('push', (event) => {
   const title = String(payload.title || 'Thông báo Tâm lý học đường').slice(0, 140);
   const options = {
     body: String(payload.body || 'Có yêu cầu mới trong hệ thống.').slice(0, 260),
-    icon: '/mindcare/ops-pwa/pwa-192x192.png',
-    badge: '/mindcare/ops-pwa/pwa-192x192.png',
+    icon: '/mindcare/ops-pwa/pwa-192x192.png?v=3',
+    badge: '/mindcare/ops-pwa/pwa-192x192.png?v=3',
     tag: String(payload.tag || `mc-push-${Date.now()}`),
     renotify: isUrgent,
     requireInteraction: Boolean(payload.requireInteraction || isUrgent),

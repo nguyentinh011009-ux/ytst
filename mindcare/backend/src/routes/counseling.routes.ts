@@ -24,6 +24,7 @@ import {
 } from '../services/purgeService.js';
 import { checkAndTriggerPendingTicketReminder } from '../services/emailReminderService.js';
 import { destroyCloudinaryAssetsServer } from '../services/cloudinaryDestroy.js';
+import { resolveRtcIceServers } from '../services/iceServerService.js';
 import type { CounselingSession, SupportTicket, TicketStatus } from '../../../shared/types.js';
 
 export const counselingRouter = Router();
@@ -56,6 +57,12 @@ counselingRouter.get('/availability', verifyAuthBridge, async (_req, res) => {
     afterHoursNotice: settings.afterHoursNotice,
     emergencyContacts: settings.emergencyContacts
   });
+});
+
+counselingRouter.get('/ice-servers', async (_req, res) => {
+  const result = await resolveRtcIceServers();
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.json(result);
 });
 
 // ================= 1-1 LIVE COUNSELING SESSIONS =================

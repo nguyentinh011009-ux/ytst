@@ -55,6 +55,12 @@ export interface MindCareEnv {
   vapidPublicKey: string;
   vapidPrivateKey: string;
   vapidSubject: string;
+  rtcIceServersJson: string;
+  turnUrls: string;
+  turnUsername: string;
+  turnCredential: string;
+  meteredTurnDomain: string;
+  meteredTurnApiKey: string;
 }
 
 let cachedEnv: MindCareEnv | null = null;
@@ -93,7 +99,13 @@ export function getEnv(): MindCareEnv {
     vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
     vapidSubject: (
       process.env.VAPID_SUBJECT || 'mailto:yte.thptvothisaubrvt@gmail.com'
-    ).trim()
+    ).trim(),
+    rtcIceServersJson: (process.env.RTC_ICE_SERVERS_JSON || '').trim(),
+    turnUrls: (process.env.TURN_URLS || '').trim(),
+    turnUsername: (process.env.TURN_USERNAME || '').trim(),
+    turnCredential: (process.env.TURN_CREDENTIAL || '').trim(),
+    meteredTurnDomain: (process.env.METERED_TURN_DOMAIN || '').trim(),
+    meteredTurnApiKey: (process.env.METERED_TURN_API_KEY || '').trim()
   };
 
   return cachedEnv;

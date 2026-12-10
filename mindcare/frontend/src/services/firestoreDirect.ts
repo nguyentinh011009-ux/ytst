@@ -99,6 +99,7 @@ import {
   uploadMediaToCloudinary
 } from './cloudinaryService';
 import { dispatchOpsWebPush } from './webPushClient';
+import { buildSanitizedIceCandidate } from '../utils/webrtcAudio';
 
 export type PortalKind = 'student' | 'specialist' | 'admin';
 
@@ -2886,7 +2887,12 @@ Học sinh: ${sanitizedMessage}`;
       attemptedSpecialistIds: nextAttempted,
       currentOfferStartedAt: nowIso
     };
-    await setDoc(ref, updated);
+    await updateDoc(ref, {
+      targetSpecialistId: nextSpec.id,
+      targetSpecialistName: nextSpec.fullName,
+      attemptedSpecialistIds: nextAttempted,
+      currentOfferStartedAt: nowIso
+    });
 
     await emitPortalNotifications([
       {
@@ -2938,7 +2944,13 @@ Học sinh: ${sanitizedMessage}`;
       attemptedSpecialistIds: nextAttempted,
       currentOfferStartedAt: nowIso
     };
-    await setDoc(doc(db, 'mc_voice_calls', callId), updated);
+    await updateDoc(doc(db, 'mc_voice_calls', callId), {
+      dispatchMode: 'admin',
+      targetSpecialistId: specialist.id,
+      targetSpecialistName: specialist.fullName,
+      attemptedSpecialistIds: nextAttempted,
+      currentOfferStartedAt: nowIso
+    });
 
     await Promise.all([
       emitPortalNotifications([
@@ -2975,6 +2987,22 @@ Học sinh: ${sanitizedMessage}`;
     await updateDoc(doc(db, 'mc_voice_calls', callId), { offerSdp });
   },
 
+  async restartVoiceCallOffer(callId: string, offerSdp: string): Promise<void> {
+    const db = requireDb();
+    await updateDoc(doc(db, 'mc_voice_calls', callId), {
+      offerSdp,
+      studentCandidates: []
+    });
+  },
+
+  async refreshVoiceCallAnswer(callId: string, answerSdp: string): Promise<void> {
+    const db = requireDb();
+    await updateDoc(doc(db, 'mc_voice_calls', callId), {
+      answerSdp,
+      specialistCandidates: []
+    });
+  },
+
   async acceptVoiceCall(callId: string, answerSdp: string): Promise<{ call: VoiceCallRecord }> {
     const specialist = await requirePortalSession('specialist');
     const db = requireDb();
@@ -2994,7 +3022,14 @@ Học sinh: ${sanitizedMessage}`;
       answerSdp,
       answeredAt
     };
-    await setDoc(ref, updated);
+    // Use updateDoc instead of setDoc so concurrent student ICE candidates written via arrayUnion are preserved
+    await updateDoc(ref, {
+      specialistId: specialist.specialistId || null,
+      specialistName: specialist.displayName,
+      status: 'connected',
+      answerSdp,
+      answeredAt
+    });
     await addAuditLogEntry({
       actorRole: 'SPECIALIST',
       actorId: specialist.specialistId || 'specialist',
@@ -3060,7 +3095,17 @@ Học sinh: ${sanitizedMessage}`;
       answerSdp: null,
       specialistCandidates: []
     };
-    await setDoc(doc(db, 'mc_voice_calls', callId), updated);
+    await updateDoc(doc(db, 'mc_voice_calls', callId), {
+      status: 'ringing',
+      specialistId: null,
+      specialistName: null,
+      targetSpecialistId: targetSpec.id,
+      targetSpecialistName: targetSpec.fullName,
+      attemptedSpecialistIds: updated.attemptedSpecialistIds,
+      currentOfferStartedAt: nowIso,
+      answerSdp: null,
+      specialistCandidates: []
+    });
     await Promise.all([
       emitPortalNotifications([
         {
@@ -3255,10 +3300,12 @@ Học sinh: ${sanitizedMessage}`;
     role: 'student' | 'specialist',
     candidate: VoiceCallIceCandidate
   ): Promise<void> {
+    const sanitized = buildSanitizedIceCandidate(candidate, role, candidate.createdAt);
+    if (!sanitized) return;
     const db = requireDb();
     const field = role === 'student' ? 'studentCandidates' : 'specialistCandidates';
     await updateDoc(doc(db, 'mc_voice_calls', callId), {
-      [field]: arrayUnion(candidate)
+      [field]: arrayUnion(sanitized)
     });
   },
 

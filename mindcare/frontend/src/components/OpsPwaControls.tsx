@@ -67,7 +67,7 @@ export function OpsPwaControls({
 
     if (registerPwa) {
       const manifestHref = `${prefix}/${portal === 'admin' ? 'admin.webmanifest' : 'specialist.webmanifest'}`;
-      const appleIconHref = `${prefix}/ops-pwa/apple-touch-icon-180x180.png`;
+      const appleIconHref = `${prefix}/ops-pwa/apple-touch-icon-180x180.png?v=3`;
       const swUrl = `${prefix}/mindcare-ops-sw.js`;
 
       manifestLink = document.createElement('link');

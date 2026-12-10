@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PhoneCall,
@@ -12,7 +12,10 @@ import {
   ShieldCheck,
   Radio,
   Clock,
-  PauseCircle
+  PauseCircle,
+  Volume2,
+  RefreshCw,
+  Wifi
 } from 'lucide-react';
 import { mindCareApi, ApiError } from '../services/api';
 import { resolveVoiceCallStartRouting } from '../utils/mindcareHelpers';
@@ -22,8 +25,22 @@ import {
   VOICE_CALL_RING_ROTATE_SECONDS,
   VOICE_CALL_TOTAL_TIMEOUT_SECONDS
 } from '../utils/voiceCallDispatch';
+import {
+  acquireMicrophoneStream,
+  buildSanitizedIceCandidate,
+  createIceCandidateQueue,
+  mapRtcConnectionHealth,
+  resolveRemoteAudioStream,
+  tryPlayRemoteAudio
+} from '../utils/webrtcAudio';
+import { unlockOpsAudio } from '../utils/notificationSound';
 import { SUPPORT_TOPICS } from '@shared/constants';
-import type { IdentityMode, TicketPriority, VoiceCallRecord } from '@shared/types';
+import type {
+  IdentityMode,
+  TicketPriority,
+  VoiceCallIceCandidate,
+  VoiceCallRecord
+} from '@shared/types';
 
 interface VoiceCallModalProps {
   open: boolean;
@@ -46,17 +63,27 @@ type CallUiPhase =
   | 'ended'
   | 'error';
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
-  ]
-};
-
 function formatTimer(totalSec: number): string {
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+async function applyIceCandidatesSafe(
+  pc: RTCPeerConnection,
+  candidates: readonly VoiceCallIceCandidate[]
+): Promise<void> {
+  for (const c of candidates) {
+    try {
+      await pc.addIceCandidate({
+        candidate: c.candidate,
+        sdpMid: c.sdpMid ?? undefined,
+        sdpMLineIndex: c.sdpMLineIndex ?? undefined
+      });
+    } catch {
+      // Ignore individual invalid/stale candidate
+    }
+  }
 }
 
 export function VoiceCallModal({
@@ -87,14 +114,24 @@ export function VoiceCallModal({
     VOICE_CALL_TOTAL_TIMEOUT_SECONDS
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [iceState, setIceState] = useState<string>('new');
+  const [connState, setConnState] = useState<string>('new');
+  const [hasRemoteAudio, setHasRemoteAudio] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [hasTurn, setHasTurn] = useState(false);
+  const [reconnectingIce, setReconnectingIce] = useState(false);
+  const [iceSlow, setIceSlow] = useState(false);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const rtcConfigRef = useRef<RTCConfiguration | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
   const activeCallsUnsubRef = useRef<(() => void) | null>(null);
-  const addedCandidatesRef = useRef<Set<string>>(new Set());
-  const remoteDescAppliedRef = useRef(false);
+  const iceQueueRef = useRef(createIceCandidateQueue());
+  const remoteSdpLockRef = useRef<Promise<void>>(Promise.resolve());
+  const lastRemoteAnswerSdpRef = useRef<string | null>(null);
   const activeCallIdRef = useRef<string | null>(null);
   const callRecordRef = useRef<VoiceCallRecord | null>(null);
   const rotatingOfferKeyRef = useRef<string | null>(null);
@@ -102,7 +139,32 @@ export function VoiceCallModal({
 
   callRecordRef.current = callRecord;
 
-  const teardownRtc = () => {
+  const closePeerOnly = useCallback(() => {
+    if (pcRef.current) {
+      try {
+        pcRef.current.ontrack = null;
+        pcRef.current.onicecandidate = null;
+        pcRef.current.oniceconnectionstatechange = null;
+        pcRef.current.onconnectionstatechange = null;
+        pcRef.current.close();
+      } catch {
+        // Ignore close error
+      }
+      pcRef.current = null;
+    }
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = null;
+    }
+    remoteStreamRef.current = null;
+    iceQueueRef.current.reset();
+    lastRemoteAnswerSdpRef.current = null;
+    setHasRemoteAudio(false);
+    setAudioBlocked(false);
+    setIceState('new');
+    setConnState('new');
+  }, []);
+
+  const teardownRtc = useCallback(() => {
     if (unsubRef.current) {
       unsubRef.current();
       unsubRef.current = null;
@@ -111,21 +173,75 @@ export function VoiceCallModal({
       activeCallsUnsubRef.current();
       activeCallsUnsubRef.current = null;
     }
-    if (pcRef.current) {
-      try {
-        pcRef.current.close();
-      } catch {
-        // Ignore close error
-      }
-      pcRef.current = null;
-    }
+    closePeerOnly();
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
-    addedCandidatesRef.current.clear();
-    remoteDescAppliedRef.current = false;
-  };
+    remoteSdpLockRef.current = Promise.resolve();
+  }, [closePeerOnly]);
+
+  const attachPeerHandlers = useCallback(
+    (pc: RTCPeerConnection, callId: string, stream: MediaStream) => {
+      stream.getTracks().forEach((track) => {
+        pc.addTrack(track, stream);
+      });
+
+      pc.oniceconnectionstatechange = () => {
+        const nextIce = pc.iceConnectionState;
+        setIceState(nextIce);
+        if (
+          (nextIce === 'connected' || nextIce === 'completed') &&
+          remoteAudioRef.current?.srcObject
+        ) {
+          void tryPlayRemoteAudio(remoteAudioRef.current).then((ok) => {
+            if (ok) setAudioBlocked(false);
+          });
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        setConnState(pc.connectionState);
+      };
+
+      pc.ontrack = (event) => {
+        if (event.track.kind !== 'audio') return;
+        const resolved = resolveRemoteAudioStream(remoteStreamRef.current, event);
+        if (!resolved) return;
+        remoteStreamRef.current = resolved;
+        setHasRemoteAudio(true);
+
+        const audioEl = remoteAudioRef.current;
+        if (audioEl) {
+          if (audioEl.srcObject !== resolved) {
+            audioEl.srcObject = resolved;
+          }
+          audioEl.muted = Boolean(callRecordRef.current?.isOnHold);
+          void tryPlayRemoteAudio(audioEl).then((ok) => {
+            setAudioBlocked(!ok);
+          });
+        }
+
+        event.track.onunmute = () => {
+          setHasRemoteAudio(true);
+          if (remoteAudioRef.current) {
+            void tryPlayRemoteAudio(remoteAudioRef.current).then((ok) => {
+              if (ok) setAudioBlocked(false);
+            });
+          }
+        };
+      };
+
+      pc.onicecandidate = (event) => {
+        const sanitized = buildSanitizedIceCandidate(event.candidate, 'student');
+        if (!sanitized) return;
+        void mindCareApi
+          .appendVoiceCallIceCandidate(callId, 'student', sanitized)
+          .catch(() => {});
+      };
+    },
+    []
+  );
 
   useEffect(() => {
     if (!open) {
@@ -171,7 +287,7 @@ export function VoiceCallModal({
     return () => {
       active = false;
     };
-  }, [open, defaultTopic, defaultIdentityMode, defaultPriority, isEmergency]);
+  }, [open, defaultTopic, defaultIdentityMode, defaultPriority, isEmergency, teardownRtc]);
 
   useEffect(() => {
     if (phase !== 'ringing') return;
@@ -240,20 +356,103 @@ export function VoiceCallModal({
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [phase]);
+  }, [phase, teardownRtc]);
 
   const queueInfo = useMemo(() => {
     if (!callRecord) return null;
     return computeVoiceCallQueueInfo(callRecord, activeCalls, onlineCount);
   }, [callRecord, activeCalls, onlineCount]);
 
+  useEffect(() => {
+    if (phase !== 'connected' || iceState === 'connected' || iceState === 'completed') {
+      setIceSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setIceSlow(true);
+    }, 7000);
+    return () => window.clearTimeout(timer);
+  }, [phase, iceState]);
+
+  const rtcHealth = useMemo(
+    () =>
+      mapRtcConnectionHealth({
+        phase: phase === 'connected' ? 'connected' : phase === 'ringing' ? 'ringing' : 'other',
+        iceState,
+        connState,
+        hasRemoteAudio,
+        audioBlocked,
+        remoteHold: Boolean(callRecord?.isOnHold),
+        hasTurn,
+        iceSlow
+      }),
+    [phase, iceState, connState, hasRemoteAudio, audioBlocked, callRecord?.isOnHold, hasTurn, iceSlow]
+  );
+
+  const handleManualPlayAudio = async () => {
+    if (!remoteAudioRef.current) return;
+    if (remoteStreamRef.current && remoteAudioRef.current.srcObject !== remoteStreamRef.current) {
+      remoteAudioRef.current.srcObject = remoteStreamRef.current;
+    }
+    const ok = await tryPlayRemoteAudio(remoteAudioRef.current);
+    setAudioBlocked(!ok);
+  };
+
+  const handleReconnectIce = async () => {
+    const pc = pcRef.current;
+    const callId = activeCallIdRef.current;
+    if (!pc || !callId || reconnectingIce) return;
+    setReconnectingIce(true);
+    try {
+      if (typeof pc.restartIce === 'function') {
+        pc.restartIce();
+      }
+      const offer = await pc.createOffer({ iceRestart: true, offerToReceiveAudio: true });
+      await pc.setLocalDescription(offer);
+      if (offer.sdp) {
+        iceQueueRef.current.reset();
+        lastRemoteAnswerSdpRef.current = null;
+        await mindCareApi.restartVoiceCallOffer(callId, offer.sdp);
+      }
+    } catch {
+      // Ignore transient ICE restart failure
+    } finally {
+      window.setTimeout(() => setReconnectingIce(false), 1200);
+    }
+  };
+
   const handleStartCall = async () => {
+    unlockOpsAudio();
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = false;
+      remoteAudioRef.current.volume = 1;
+    }
+
     setErrorMsg(null);
     setPhase('checking');
     rotatingOfferKeyRef.current = null;
     expiringRef.current = false;
 
     try {
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices?.getUserMedia ||
+        typeof RTCPeerConnection === 'undefined'
+      ) {
+        setErrorMsg('Thiết bị hoặc trình duyệt hiện tại không hỗ trợ gọi thoại WebRTC.');
+        setPhase('error');
+        return;
+      }
+
+      // Acquire microphone & ICE/TURN servers before creating call doc so we never emit dead ringing calls
+      const [stream, iceConfig] = await Promise.all([
+        acquireMicrophoneStream(),
+        mindCareApi.getVoiceCallIceConfig()
+      ]);
+      streamRef.current = stream;
+      rtcConfigRef.current = iceConfig.rtcConfig;
+      setHasTurn(iceConfig.hasTurn);
+
       const { call } = await mindCareApi.createVoiceCall({
         topic,
         identityMode,
@@ -263,48 +462,11 @@ export function VoiceCallModal({
       activeCallIdRef.current = call.id;
       setCallRecord(call);
 
-      if (
-        typeof navigator === 'undefined' ||
-        !navigator.mediaDevices?.getUserMedia ||
-        typeof RTCPeerConnection === 'undefined'
-      ) {
-        await mindCareApi.endVoiceCall(call.id, 'cancelled', 'student').catch(() => {});
-        activeCallIdRef.current = null;
-        setErrorMsg('Thiết bị hoặc trình duyệt hiện tại không hỗ trợ gọi thoại WebRTC.');
-        setPhase('error');
-        return;
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-
-      const pc = new RTCPeerConnection(RTC_CONFIG);
+      const pc = new RTCPeerConnection(iceConfig.rtcConfig);
       pcRef.current = pc;
-
-      stream.getTracks().forEach((track) => {
-        pc.addTrack(track, stream);
-      });
-
-      pc.ontrack = (event) => {
-        if (remoteAudioRef.current && event.streams[0]) {
-          remoteAudioRef.current.srcObject = event.streams[0];
-          void remoteAudioRef.current.play().catch(() => {});
-        }
-      };
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate) {
-          void mindCareApi
-            .appendVoiceCallIceCandidate(call.id, 'student', {
-              candidate: event.candidate.candidate,
-              sdpMid: event.candidate.sdpMid,
-              sdpMLineIndex: event.candidate.sdpMLineIndex,
-              from: 'student',
-              createdAt: new Date().toISOString()
-            })
-            .catch(() => {});
-        }
-      };
+      iceQueueRef.current.reset();
+      lastRemoteAnswerSdpRef.current = null;
+      attachPeerHandlers(pc, call.id, stream);
 
       const offer = await pc.createOffer({ offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
@@ -314,54 +476,86 @@ export function VoiceCallModal({
 
       setPhase('ringing');
 
-      unsubRef.current = mindCareApi.subscribeVoiceCall(call.id, async (nextCall) => {
+      unsubRef.current = mindCareApi.subscribeVoiceCall(call.id, (nextCall) => {
         if (!nextCall) return;
         setCallRecord(nextCall);
 
-        if (nextCall.answerSdp && !remoteDescAppliedRef.current && pcRef.current) {
-          try {
-            await pcRef.current.setRemoteDescription({
-              type: 'answer',
-              sdp: nextCall.answerSdp
-            });
-            remoteDescAppliedRef.current = true;
-          } catch {
-            // Ignore SDP race errors
-          }
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.muted = Boolean(nextCall.isOnHold);
         }
 
-        if (nextCall.specialistCandidates && pcRef.current && remoteDescAppliedRef.current) {
-          for (const c of nextCall.specialistCandidates) {
-            const key = `${c.candidate}|${c.sdpMid ?? ''}|${c.sdpMLineIndex ?? ''}`;
-            if (addedCandidatesRef.current.has(key)) continue;
-            addedCandidatesRef.current.add(key);
-            try {
-              await pcRef.current.addIceCandidate({
-                candidate: c.candidate,
-                sdpMid: c.sdpMid ?? undefined,
-                sdpMLineIndex: c.sdpMLineIndex ?? undefined
-              });
-            } catch {
-              // Ignore invalid candidate
-            }
-          }
-        }
-
-        if (nextCall.status === 'connected') {
-          setPhase('connected');
-        } else if (nextCall.status === 'declined') {
+        if (nextCall.status === 'declined') {
           teardownRtc();
           activeCallIdRef.current = null;
           setPhase('declined');
-        } else if (nextCall.status === 'missed') {
+          return;
+        }
+        if (nextCall.status === 'missed') {
           teardownRtc();
           activeCallIdRef.current = null;
           setPhase('missed');
-        } else if (nextCall.status === 'ended' || nextCall.status === 'cancelled') {
+          return;
+        }
+        if (nextCall.status === 'ended' || nextCall.status === 'cancelled') {
           teardownRtc();
           activeCallIdRef.current = null;
           setPhase('ended');
+          return;
         }
+
+        remoteSdpLockRef.current = remoteSdpLockRef.current
+          .then(async () => {
+            // Handle call transfer: specialist cleared answerSdp and put call back to ringing
+            if (
+              nextCall.status === 'ringing' &&
+              !nextCall.answerSdp &&
+              lastRemoteAnswerSdpRef.current !== null &&
+              streamRef.current &&
+              rtcConfigRef.current &&
+              activeCallIdRef.current === nextCall.id
+            ) {
+              closePeerOnly();
+              const freshPc = new RTCPeerConnection(rtcConfigRef.current);
+              pcRef.current = freshPc;
+              attachPeerHandlers(freshPc, nextCall.id, streamRef.current);
+              const freshOffer = await freshPc.createOffer({ offerToReceiveAudio: true });
+              await freshPc.setLocalDescription(freshOffer);
+              if (freshOffer.sdp) {
+                await mindCareApi.restartVoiceCallOffer(nextCall.id, freshOffer.sdp);
+              }
+              setPhase('ringing');
+              return;
+            }
+
+            const currentPc = pcRef.current;
+            if (!currentPc) return;
+
+            if (nextCall.answerSdp && nextCall.answerSdp !== lastRemoteAnswerSdpRef.current) {
+              try {
+                await currentPc.setRemoteDescription({
+                  type: 'answer',
+                  sdp: nextCall.answerSdp
+                });
+                lastRemoteAnswerSdpRef.current = nextCall.answerSdp;
+                const flushed = iceQueueRef.current.markRemoteReady();
+                await applyIceCandidatesSafe(currentPc, flushed);
+              } catch {
+                // Ignore transient SDP state mismatch
+              }
+            }
+
+            if (nextCall.specialistCandidates && nextCall.specialistCandidates.length > 0) {
+              const ready = iceQueueRef.current.enqueue(nextCall.specialistCandidates);
+              if (ready.length > 0) {
+                await applyIceCandidatesSafe(currentPc, ready);
+              }
+            }
+
+            if (nextCall.status === 'connected') {
+              setPhase('connected');
+            }
+          })
+          .catch(() => {});
       });
     } catch (err) {
       teardownRtc();
@@ -410,7 +604,7 @@ export function VoiceCallModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
     >
       <div className="yts-form-card mc-animate-in w-full max-w-md overflow-hidden bg-white p-6 shadow-2xl">
-        <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+        <audio ref={remoteAudioRef} autoPlay playsInline className="sr-only" />
 
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-2.5">
@@ -441,7 +635,7 @@ export function VoiceCallModal({
           <div className="py-10 text-center">
             <Loader2 className="mx-auto h-8 w-8 animate-spin text-[#0062ff]" />
             <p className="mt-3 text-sm font-medium text-slate-700">
-              Đang kiểm tra chuyên viên &amp; hàng đợi kết nối...
+              Đang kiểm tra micro &amp; kênh kết nối chuyên viên...
             </p>
           </div>
         )}
@@ -643,6 +837,51 @@ export function VoiceCallModal({
               </div>
             )}
 
+            {phase === 'connected' && (
+              <div
+                className={`rounded-xl border px-3.5 py-2.5 text-left text-xs ${
+                  rtcHealth.status === 'audio_ready'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : rtcHealth.status === 'nat_blocked' || rtcHealth.status === 'autoplay_blocked'
+                      ? 'border-amber-300 bg-amber-50 text-amber-950'
+                      : 'border-blue-200 bg-blue-50/70 text-slate-800'
+                }`}
+              >
+                <div className="flex items-center gap-2 font-semibold">
+                  <Wifi className="h-4 w-4 shrink-0" />
+                  <span>{rtcHealth.label}</span>
+                </div>
+                {rtcHealth.hint && (
+                  <p className="mt-1 text-[11px] leading-relaxed opacity-90">{rtcHealth.hint}</p>
+                )}
+                {(rtcHealth.showPlayAudioButton || rtcHealth.showReconnectIceButton) && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {rtcHealth.showPlayAudioButton && (
+                      <button
+                        type="button"
+                        onClick={() => void handleManualPlayAudio()}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0062ff] px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>Bật loa nghe</span>
+                      </button>
+                    )}
+                    {rtcHealth.showReconnectIceButton && (
+                      <button
+                        type="button"
+                        disabled={reconnectingIce}
+                        onClick={() => void handleReconnectIce()}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-100 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${reconnectingIce ? 'animate-spin' : ''}`} />
+                        <span>{reconnectingIce ? 'Đang nối lại...' : 'Kết nối lại âm thanh'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {phase === 'connected' && callRecord?.isOnHold && (
               <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
                 <PauseCircle className="h-4 w-4 shrink-0 text-amber-600" />
@@ -715,4 +954,3 @@ export function VoiceCallModal({
     </div>
   );
 }
-

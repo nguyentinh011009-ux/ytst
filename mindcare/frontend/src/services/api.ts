@@ -1,5 +1,6 @@
 import { getMindCareFirebaseAuth } from '../config/firebase';
 import { getMindCareApiBase } from '../config/runtime';
+import { buildRtcConfiguration, hasTurnIceServer } from '../utils/webrtcAudio';
 import { firestoreDirect, type PortalKind } from './firestoreDirect';
 import type {
   AIChatResponse,
@@ -560,8 +561,43 @@ export const mindCareApi = {
     return firestoreDirect.dispatchAdminVoiceCall(callId, specialistId);
   },
 
+  getVoiceCallIceConfig: async (): Promise<{ rtcConfig: RTCConfiguration; hasTurn: boolean }> => {
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(`${getMindCareApiBase()}/counseling/ice-servers`, {
+        signal: controller.signal
+      }).finally(() => window.clearTimeout(timeout));
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+        const data = (await res.json()) as { iceServers?: RTCIceServer[]; hasTurn?: boolean };
+        if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+          const rtcConfig = buildRtcConfiguration(data.iceServers);
+          return {
+            rtcConfig,
+            hasTurn: Boolean(data.hasTurn || hasTurnIceServer(rtcConfig.iceServers || []))
+          };
+        }
+      }
+    } catch {
+      // Fallback cleanly to default STUN pool when backend ICE endpoint is unavailable
+    }
+    const rtcConfig = buildRtcConfiguration();
+    return {
+      rtcConfig,
+      hasTurn: hasTurnIceServer(rtcConfig.iceServers || [])
+    };
+  },
+
   setVoiceCallOffer: async (callId: string, offerSdp: string) => {
     return firestoreDirect.setVoiceCallOffer(callId, offerSdp);
+  },
+
+  restartVoiceCallOffer: async (callId: string, offerSdp: string) => {
+    return firestoreDirect.restartVoiceCallOffer(callId, offerSdp);
+  },
+
+  refreshVoiceCallAnswer: async (callId: string, answerSdp: string) => {
+    return firestoreDirect.refreshVoiceCallAnswer(callId, answerSdp);
   },
 
   acceptVoiceCall: async (callId: string, answerSdp: string) => {

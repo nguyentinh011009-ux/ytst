@@ -105,8 +105,8 @@ export async function showOpsSystemNotification(params: {
       if (reg && typeof reg.showNotification === 'function') {
         await reg.showNotification(params.title, {
           body: params.body,
-          icon: '/mindcare/ops-pwa/pwa-192x192.png',
-          badge: '/mindcare/ops-pwa/pwa-192x192.png',
+          icon: '/mindcare/ops-pwa/pwa-192x192.png?v=3',
+          badge: '/mindcare/ops-pwa/pwa-192x192.png?v=3',
           tag: params.tag,
           requireInteraction: Boolean(params.requireInteraction),
           data: { url: params.url }
@@ -116,7 +116,7 @@ export async function showOpsSystemNotification(params: {
     }
     const noti = new Notification(params.title, {
       body: params.body,
-      icon: '/mindcare/ops-pwa/pwa-192x192.png',
+      icon: '/mindcare/ops-pwa/pwa-192x192.png?v=3',
       tag: params.tag
     });
     noti.onclick = () => {
