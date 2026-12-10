@@ -9,6 +9,7 @@ import { aiRouter } from './routes/ai.routes.js';
 import { counselingRouter } from './routes/counseling.routes.js';
 import { specialistRouter } from './routes/specialist.routes.js';
 import { adminRouter } from './routes/admin.routes.js';
+import { pushRouter } from './routes/push.routes.js';
 
 export function createMindCareApp(options?: { serveFrontendDist?: boolean }) {
   const app = express();
@@ -31,6 +32,7 @@ export function createMindCareApp(options?: { serveFrontendDist?: boolean }) {
   apiRouter.use('/counseling', counselingRouter);
   apiRouter.use('/specialist', specialistRouter);
   apiRouter.use('/admin', adminRouter);
+  apiRouter.use('/push', pushRouter);
 
   const configuredBase = (process.env.MINDCARE_BASE_PATH || '/mindcare').trim().replace(/\/+$/, '') || '/mindcare';
 

@@ -96,7 +96,10 @@ export function PortalNotificationsBell({
           title: latest.title,
           body: latest.message,
           url: targetUrl,
-          tag: `mc-inbox-${latest.id}`,
+          tag:
+            latest.kind === 'voice_call' && latest.refId
+              ? `mc-call-${latest.refId}`
+              : `mc-inbox-${latest.id}`,
           requireInteraction: hasUrgent
         });
       }

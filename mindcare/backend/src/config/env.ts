@@ -52,6 +52,9 @@ export interface MindCareEnv {
   cloudinaryCloudName: string;
   cloudinaryApiKey: string;
   cloudinaryApiSecret: string;
+  vapidPublicKey: string;
+  vapidPrivateKey: string;
+  vapidSubject: string;
 }
 
 let cachedEnv: MindCareEnv | null = null;
@@ -85,7 +88,12 @@ export function getEnv(): MindCareEnv {
     emailWebhookSecret: (process.env.MINDCARE_EMAIL_WEBHOOK_SECRET || '').trim(),
     cloudinaryCloudName: (process.env.CLOUDINARY_CLOUD_NAME || 'uq7hr3wp').trim(),
     cloudinaryApiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),
-    cloudinaryApiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim()
+    cloudinaryApiSecret: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+    vapidPublicKey: (process.env.VAPID_PUBLIC_KEY || '').trim(),
+    vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
+    vapidSubject: (
+      process.env.VAPID_SUBJECT || 'mailto:yte.thptvothisaubrvt@gmail.com'
+    ).trim()
   };
 
   return cachedEnv;

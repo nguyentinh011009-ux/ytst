@@ -2,6 +2,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getFirestoreDb } from '../config/firebaseAdmin.js';
+import {
+  dispatchWebPushToTargets,
+  isWebPushConfigured
+} from '../services/webPushService.js';
 import type {
   AdminSettings,
   Article,
@@ -853,6 +857,42 @@ class FirestoreDataStore implements MindCareDataStore {
 
   async addPortalNotification(notification: PortalNotification): Promise<void> {
     await this.db.collection('mc_notifications').doc(notification.id).set(notification);
+    if (
+      isWebPushConfigured() &&
+      (notification.recipientRole === 'ADMIN' || notification.recipientRole === 'SPECIALIST')
+    ) {
+      const targetUrl =
+        notification.recipientRole === 'ADMIN'
+          ? notification.kind === 'session'
+            ? '/mindcare/#/admin/tickets?tab=sessions'
+            : '/mindcare/?portal=admin'
+          : notification.kind === 'emergency_alert'
+            ? '/mindcare/#/chuyen-vien/tickets?tab=alerts'
+            : notification.kind === 'session'
+              ? '/mindcare/#/chuyen-vien/sessions'
+              : '/mindcare/?portal=chuyen-vien';
+      const isUrgent = Boolean(
+        notification.priority === 'urgent' ||
+          notification.kind === 'voice_call' ||
+          notification.kind === 'emergency_alert'
+      );
+      void dispatchWebPushToTargets({
+        payload: {
+          recipientRole: notification.recipientRole,
+          recipientSpecialistId: notification.recipientSpecialistId ?? null,
+          kind: notification.kind,
+          title: notification.title,
+          body: notification.message,
+          url: targetUrl,
+          tag:
+            notification.kind === 'voice_call' && notification.refId
+              ? `mc-call-${notification.refId}`
+              : `mc-inbox-${notification.id}`,
+          urgent: isUrgent,
+          requireInteraction: isUrgent
+        }
+      });
+    }
   }
 
   async markPortalNotificationRead(id: string): Promise<void> {

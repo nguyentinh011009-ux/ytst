@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BellRing, Download, Share, Smartphone, Volume2, WifiOff, X } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
 import { resolveMindCareBasePath } from '../config/runtime';
+import {
+  ensureOpsPushSubscription,
+  type OpsPushClientStatus
+} from '../services/webPushClient';
 import { playInboxNotificationSound, unlockOpsAudio } from '../utils/notificationSound';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -29,6 +34,7 @@ export function OpsPwaControls({
   showControls = true,
   registerPwa = true
 }: OpsPwaControlsProps) {
+  const { session } = useAuth();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [iosGuideVisible, setIosGuideVisible] = useState(false);
   const [iosGuideModalOpen, setIosGuideModalOpen] = useState(false);
@@ -39,6 +45,18 @@ export function OpsPwaControls({
     if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
     return Notification.permission;
   });
+  const [pushStatus, setPushStatus] = useState<OpsPushClientStatus>('checking');
+  const [pushDetail, setPushDetail] = useState<string | undefined>(undefined);
+
+  const syncWebPush = useCallback(async () => {
+    if (!showControls || !session?.authenticated) return;
+    const res = await ensureOpsPushSubscription({
+      portal,
+      specialistId: session.specialistId
+    });
+    setPushStatus(res.status);
+    setPushDetail(res.detail);
+  }, [showControls, session?.authenticated, session?.specialistId, portal]);
 
   // Register Ops-only webmanifest + Service Worker ONLY inside Specialist/Admin shells
   useEffect(() => {
@@ -68,6 +86,9 @@ export function OpsPwaControls({
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker
           .register(swUrl, { scope: `${prefix || ''}/` })
+          .then(() => {
+            void syncWebPush();
+          })
           .catch(() => {
             // Ignore SW registration issues in restricted environments
           });
@@ -91,12 +112,24 @@ export function OpsPwaControls({
     const unlockOnGesture = () => {
       unlockOpsAudio();
     };
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; urgent?: boolean } | null;
+      if (!data?.type) return;
+      if (data.type === 'MC_PUSH_RESUBSCRIBE') {
+        void syncWebPush();
+      } else if (data.type === 'MC_PUSH_RECEIVED' && showControls) {
+        playInboxNotificationSound(Boolean(data.urgent));
+      }
+    };
 
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onAppInstalled);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     window.addEventListener('pointerdown', unlockOnGesture, { once: true });
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMessage);
+    }
 
     return () => {
       manifestLink?.remove();
@@ -106,8 +139,17 @@ export function OpsPwaControls({
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('pointerdown', unlockOnGesture);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', onSwMessage);
+      }
     };
-  }, [portal, registerPwa]);
+  }, [portal, registerPwa, showControls, syncWebPush]);
+
+  useEffect(() => {
+    if (showControls && notifPermission === 'granted' && session?.authenticated) {
+      void syncWebPush();
+    }
+  }, [showControls, notifPermission, session?.authenticated, syncWebPush]);
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
@@ -125,6 +167,9 @@ export function OpsPwaControls({
       try {
         const perm = await Notification.requestPermission();
         setNotifPermission(perm);
+        if (perm === 'granted') {
+          await syncWebPush();
+        }
       } catch {
         // Ignore blocked prompt
       }
@@ -136,6 +181,12 @@ export function OpsPwaControls({
   }
 
   const isSidebar = variant === 'sidebar';
+  const isPushSubscribed = pushStatus === 'subscribed';
+  const statusLabel = isPushSubscribed
+    ? 'Đẩy nền & chuông bật'
+    : pushStatus === 'unconfigured'
+      ? 'Âm báo sẵn sàng (chờ VAPID)'
+      : 'Âm báo sẵn sàng';
 
   return (
     <>
@@ -169,16 +220,26 @@ export function OpsPwaControls({
             onClick={() => {
               unlockOpsAudio();
               playInboxNotificationSound(false);
+              if (!isPushSubscribed) {
+                void syncWebPush();
+              }
             }}
-            title="Kiểm tra âm thanh thông báo"
+            title={
+              pushDetail ||
+              (isPushSubscribed
+                ? 'Đã bật thông báo đẩy Web Push khi đóng app và âm thanh chuông'
+                : 'Kiểm tra âm thanh thông báo và đồng bộ Web Push')
+            }
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
               isSidebar
                 ? 'w-full justify-center border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
                 : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Âm báo sẵn sàng</span>
+            <Volume2
+              className={`h-3.5 w-3.5 ${isPushSubscribed ? 'text-emerald-500' : 'text-sky-500'}`}
+            />
+            <span>{statusLabel}</span>
           </button>
         )}
 

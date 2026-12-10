@@ -98,6 +98,7 @@ import {
   destroyCloudinaryAssets,
   uploadMediaToCloudinary
 } from './cloudinaryService';
+import { dispatchOpsWebPush } from './webPushClient';
 
 export type PortalKind = 'student' | 'specialist' | 'admin';
 
@@ -254,6 +255,7 @@ async function emitPortalNotifications(
     const db = requireDb();
     const nowIso = new Date().toISOString();
     const batch = writeBatch(db);
+    const createdItems: PortalNotification[] = [];
     for (const item of entries) {
       const id = randomId('pnoti');
       const docData: PortalNotification = {
@@ -262,9 +264,11 @@ async function emitPortalNotifications(
         read: false,
         createdAt: nowIso
       };
+      createdItems.push(docData);
       batch.set(doc(db, 'mc_notifications', id), docData);
     }
     await batch.commit();
+    void dispatchOpsWebPush(createdItems);
   } catch {
     // Non-blocking notification persistence
   }

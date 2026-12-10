@@ -387,3 +387,30 @@ export interface AIChatResponse {
   emergencyContacts?: AdminSettings['emergencyContacts'];
   operatingHoursNotice?: string;
 }
+
+export interface OpsPushSubscriptionRecord {
+  id: string;
+  role: 'ADMIN' | 'SPECIALIST';
+  portal: 'admin' | 'specialist';
+  uid: string;
+  specialistId: string | null;
+  emailMasked: string;
+  endpointHash: string;
+  sealedSubscription: string;
+  userAgent?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebPushDispatchPayload {
+  recipientRole: 'ADMIN' | 'SPECIALIST';
+  recipientSpecialistId?: string | null;
+  kind: PortalNotificationKind;
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+  urgent?: boolean;
+  requireInteraction?: boolean;
+}
+

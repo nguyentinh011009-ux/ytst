@@ -6,6 +6,31 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
+let mindcareBackendPromise = null;
+function loadMindcareBackend() {
+  if (!mindcareBackendPromise) {
+    mindcareBackendPromise = import('./mindcare/backend/dist/backend/src/netlifyHandler.js')
+      .then((m) => m.default || null)
+      .catch(() => null);
+  }
+  return mindcareBackendPromise;
+}
+
+// Forward MindCare API routes before root express.json() so body parsing & multer work identically to Netlify
+app.use(async (req, res, next) => {
+  if (
+    !req.path.startsWith('/mindcare/api') &&
+    !req.path.startsWith('/.netlify/functions/mindcare-api')
+  ) {
+    return next();
+  }
+  const subApp = await loadMindcareBackend();
+  if (!subApp) {
+    return res.status(503).json({ error: 'MindCare API chưa sẵn sàng.' });
+  }
+  return subApp(req, res, next);
+});
+
 app.use(express.json());
 
 // Route Netlify function endpoint to Express handler
